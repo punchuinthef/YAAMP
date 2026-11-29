@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.yaamp"
+    namespace = "com.punchuinthef.yaamp"
     compileSdk {
         version = release(37)
     }
