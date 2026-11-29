@@ -10,8 +10,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.yaamp"
-        minSdk = 37
+        applicationId = "com.punchuinthef.yaamp"
+        minSdk = 26
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
