@@ -103,7 +103,6 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
     var position by remember(controller) { mutableLongStateOf(controller.currentPosition) }
     var dragging by remember(controller) { mutableStateOf(false) }
     var seek by remember(controller) { mutableFloatStateOf(0f) }
-    var queueOpen by remember(controller) { mutableStateOf(false) }
     DisposableEffect(controller) {
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
@@ -187,10 +186,7 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             PlaybackIcon(R.drawable.ic_chevron_down, "Collapse", onCollapse)
         }
         if (!lyrics) {
-            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val artSize = minOf(maxWidth.value.toInt(), 360).coerceAtLeast(48)
-                Artwork(artworkUri, artSize, resolution = 1024, shape = RoundedCornerShape(32.dp))
-            }
+            ArtworkQueuePager(artworkUri, controller, revision)
             Spacer(Modifier.height(16.dp))
             Text(snapshot.title ?: "Playback", style = MaterialTheme.typography.headlineSmall,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -238,15 +234,11 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
                 }
             }, active = snapshot.repeat != Player.REPEAT_MODE_OFF, size = 22)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            PlaybackIcon(R.drawable.ic_list, "Queue", { queueOpen = true })
-        }
         Spacer(Modifier.height(20.dp))
         LyricsSection(artworkUri)
         Spacer(Modifier.height(16.dp))
     }
     }
-    if (queueOpen) QueueDialog(controller, revision) { queueOpen = false }
 }
 
 private data class PlaybackSnapshot(val title: String?, val artist: String?, val playing: Boolean,
