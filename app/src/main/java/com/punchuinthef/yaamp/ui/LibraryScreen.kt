@@ -67,7 +67,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
             error != null -> Text(error.orEmpty())
             else -> {
                 if (tracks.isEmpty()) Text("No indexed music found.")
-                LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f))
+                LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f), { songs, next -> controller?.enqueueTracks(songs, next) })
             }
         }
         PlaybackControls(controller)
