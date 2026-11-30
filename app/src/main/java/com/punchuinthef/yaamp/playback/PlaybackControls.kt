@@ -34,13 +34,15 @@ fun rememberPlaybackController(): MediaController? {
     return controller
 }
 
-fun MediaController.playTrack(track: Track) {
-    setMediaItem(MediaItem.Builder()
-        .setMediaId(track.id.toString())
-        .setUri(track.uri)
-        .setMediaMetadata(MediaMetadata.Builder()
-            .setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).build())
-        .build())
+fun MediaController.playQueue(tracks: List<Track>, selected: Track) {
+    val index = tracks.indexOfFirst { it.id == selected.id }
+    if (index < 0) return
+    val items = tracks.map { track ->
+        MediaItem.Builder().setMediaId(track.id.toString()).setUri(track.uri)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title)
+                .setArtist(track.artist).setAlbumTitle(track.album).build()).build()
+    }
+    setMediaItems(items, index, 0L)
     prepare()
     play()
 }
@@ -48,35 +50,95 @@ fun MediaController.playTrack(track: Track) {
 @Composable
 fun PlaybackControls(controller: MediaController?) {
     if (controller == null) return
-    var title by remember(controller) { mutableStateOf(controller.mediaMetadata.title?.toString()) }
-    var playing by remember(controller) { mutableStateOf(controller.playWhenReady) }
-    var error by remember(controller) { mutableStateOf(controller.playerError?.message) }
+    var revision by remember(controller) { mutableIntStateOf(0) }
+    var position by remember(controller) { mutableLongStateOf(controller.currentPosition) }
+    var dragging by remember(controller) { mutableStateOf(false) }
+    var seek by remember(controller) { mutableFloatStateOf(0f) }
+    var queueOpen by remember(controller) { mutableStateOf(false) }
     DisposableEffect(controller) {
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
-                title = player.mediaMetadata.title?.toString()
-                playing = player.playWhenReady
-                error = player.playerError?.message
+                revision++
+                if (!dragging) position = player.currentPosition
             }
         }
         controller.addListener(listener)
         onDispose { controller.removeListener(listener) }
     }
-    if (title != null || error != null) {
-        HorizontalDivider()
-        Column(Modifier.fillMaxWidth().padding(8.dp)) {
-            Text(title ?: "Playback", maxLines = 1)
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row {
-                Button(onClick = {
-                    if (controller.playWhenReady) controller.pause() else {
-                        if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
-                        if (controller.playbackState == Player.STATE_ENDED) controller.seekTo(0)
-                        controller.play()
-                    }
-                }) { Text(if (playing) "Pause" else "Play") }
-                TextButton(onClick = { controller.stop(); controller.clearMediaItems() }) { Text("Stop") }
-            }
+    LaunchedEffect(controller) {
+        while (true) {
+            if (!dragging) position = controller.currentPosition
+            kotlinx.coroutines.delay(500)
         }
     }
+    val snapshot = remember(controller, revision) {
+        PlaybackSnapshot(controller.mediaMetadata.title?.toString(),
+            controller.mediaMetadata.artist?.toString(), controller.playWhenReady,
+            controller.duration.coerceAtLeast(0L), controller.shuffleModeEnabled,
+            controller.repeatMode, controller.hasNextMediaItem(), controller.playerError?.message,
+            controller.mediaItemCount)
+    }
+    if (snapshot.count == 0 && snapshot.error == null) return
+    HorizontalDivider()
+    Column(Modifier.fillMaxWidth().padding(8.dp)) {
+        Text(snapshot.title ?: "Playback", maxLines = 1)
+        snapshot.artist?.let { Text(it, maxLines = 1, style = MaterialTheme.typography.bodySmall) }
+        snapshot.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        val duration = snapshot.duration
+        val fraction = if (duration > 0) (position.toDouble() / duration).toFloat().coerceIn(0f, 1f) else 0f
+        Slider(value = if (dragging) seek else fraction, enabled = duration > 0 && controller.isCurrentMediaItemSeekable,
+            onValueChange = { dragging = true; seek = it },
+            onValueChangeFinished = {
+                if (dragging && duration > 0) {
+                    position = (seek * duration).toLong()
+                    controller.seekTo(position)
+                }
+                dragging = false
+            })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatTime(if (dragging) (seek * duration).toLong() else position))
+            Text(formatTime(duration))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextButton(onClick = { controller.seekToPrevious() }) { Text("Prev") }
+            Button(onClick = {
+                if (controller.playWhenReady) controller.pause() else {
+                    if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
+                    if (controller.playbackState == Player.STATE_ENDED) controller.seekTo(0)
+                    controller.play()
+                }
+            }) { Text(if (snapshot.playing) "Pause" else "Play") }
+            TextButton(onClick = { controller.seekToNextMediaItem() }, enabled = snapshot.next) { Text("Next") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextButton(onClick = { controller.shuffleModeEnabled = !snapshot.shuffle }) {
+                Text(if (snapshot.shuffle) "Shuffle on" else "Shuffle off")
+            }
+            TextButton(onClick = {
+                controller.repeatMode = when (snapshot.repeat) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+            }) { Text(when (snapshot.repeat) {
+                Player.REPEAT_MODE_ALL -> "Repeat all"
+                Player.REPEAT_MODE_ONE -> "Repeat one"
+                else -> "Repeat off"
+            }) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextButton(onClick = { queueOpen = true }) { Text("Queue") }
+            TextButton(onClick = { controller.stop(); controller.clearMediaItems(); queueOpen = false }) { Text("Stop") }
+        }
+    }
+    if (queueOpen) QueueDialog(controller, revision) { queueOpen = false }
+}
+
+private data class PlaybackSnapshot(val title: String?, val artist: String?, val playing: Boolean,
+    val duration: Long, val shuffle: Boolean, val repeat: Int, val next: Boolean,
+    val error: String?, val count: Int)
+
+private fun formatTime(ms: Long): String {
+    val seconds = ms.coerceAtLeast(0L) / 1000
+    return java.lang.String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 }
