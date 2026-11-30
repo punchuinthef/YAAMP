@@ -51,16 +51,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
         }
         HorizontalDivider()
         if (tab == 4) {
-            Column(Modifier.weight(1f).padding(16.dp)) {
-                Text("Settings", style = MaterialTheme.typography.headlineMedium)
-                Text("Library", style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = onRescan) { Text("Rescan music library") }
-                HorizontalDivider()
-                Text("About YAAMP", style = MaterialTheme.typography.titleMedium)
-                Text("Yet Another Android Music Player")
-                Spacer(Modifier.height(12.dp))
-                Text("Local music. Your library, your device.")
-            }
+            SettingsScreen(onRescan, Modifier.weight(1f))
             return@Column
         }
         if (tab == 3) {
