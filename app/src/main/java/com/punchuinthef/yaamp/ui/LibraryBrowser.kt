@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import com.punchuinthef.yaamp.library.*
 import java.util.Locale
+import com.punchuinthef.yaamp.artwork.Artwork
+import android.net.Uri
 
 @Composable
 fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier) {
@@ -48,7 +50,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                     artist != null -> {
                         item { Text("Albums", style = MaterialTheme.typography.titleSmall) }
                         items(artistAlbums, key = { "album-${it.id}" }) { group ->
-                            GroupRow(group.name, "${group.tracks.size} tracks") { albumId = group.id }
+                            GroupRow(group.name, "${group.tracks.size} tracks", group.tracks.first().uri) { albumId = group.id }
                         }
                         item { Text("Songs", style = MaterialTheme.typography.titleSmall) }
                         items(artist.tracks, key = { "song-${it.id}" }) { TrackRow(it, canPlay) { track -> onPlay(artist.tracks, track) } }
@@ -58,7 +60,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                     }
                     tab == 2 -> items(albums, key = { it.id }) { group ->
                         val names = group.tracks.map { it.artist }.distinct()
-                        GroupRow(group.name, "${if (names.size == 1) names.first() else "Various artists"} • ${group.tracks.size} tracks") { albumId = group.id }
+                        GroupRow(group.name, "${if (names.size == 1) names.first() else "Various artists"} • ${group.tracks.size} tracks", group.tracks.first().uri) { albumId = group.id }
                     }
                     else -> items(tracks, key = { it.id }) { TrackRow(it, canPlay) { track -> onPlay(tracks, track) } }
                 }
@@ -68,8 +70,9 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
 }
 
 @Composable
-private fun GroupRow(title: String, subtitle: String, onClick: () -> Unit) {
+private fun GroupRow(title: String, subtitle: String, uri: Uri? = null, onClick: () -> Unit) {
     ListItem(modifier = Modifier.clickable(onClick = onClick),
+        leadingContent = { Artwork(uri) },
         headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) })
     HorizontalDivider()
@@ -78,6 +81,7 @@ private fun GroupRow(title: String, subtitle: String, onClick: () -> Unit) {
 @Composable
 private fun TrackRow(track: Track, canPlay: Boolean, onPlay: (Track) -> Unit) {
     ListItem(modifier = Modifier.clickable(enabled = canPlay) { onPlay(track) },
+        leadingContent = { Artwork(track.uri) },
         headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text("${track.artist} • ${track.album}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         trailingContent = {
