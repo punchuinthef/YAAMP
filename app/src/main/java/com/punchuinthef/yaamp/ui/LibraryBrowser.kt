@@ -17,7 +17,7 @@ import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier) {
+fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { PlaylistStore(context) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -28,8 +28,14 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     val artist = artists.firstOrNull { it.id == artistId }
     val artistAlbums = remember(artist) { artist?.tracks?.albums().orEmpty() }
     val album = (if (artist != null) artistAlbums else albums).firstOrNull { it.id == albumId }
-    val back: () -> Unit = { if (albumId != null) albumId = null else artistId = null }
-    BackHandler(enabled = artistId != null || albumId != null, onBack = back)
+    var selecting by rememberSaveable(tab, artistId, albumId) { mutableStateOf(false) }
+    var chosen by rememberSaveable(tab, artistId, albumId) { mutableStateOf(arrayListOf<Long>()) }
+    var actions by remember { mutableStateOf(false) }
+    val scope = album?.tracks ?: artist?.tracks ?: if (tab == 0) tracks else emptyList()
+    fun toggle(id: Long) { chosen = ArrayList(if (id in chosen) chosen.filterNot { it == id } else chosen + id) }
+    fun cancel() { selecting = false; chosen = arrayListOf() }
+    val back: () -> Unit = { if (selecting) cancel() else if (albumId != null) albumId = null else artistId = null }
+    BackHandler(enabled = selecting || artistId != null || albumId != null, onBack = back)
     Column(modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             listOf("Songs", "Artists", "Albums", "Lists").forEachIndexed { index, name ->
@@ -38,7 +44,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             }
         }
         if (tab == 3) {
-            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f))
+            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue)
             return@Column
         }
         if (artistId != null || albumId != null) TextButton(onClick = back) { Text("Back") }
@@ -50,17 +56,22 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             else -> "${tracks.size} tracks"
         }
         Text(heading, style = MaterialTheme.typography.titleMedium)
+        if (selecting) SelectionBar(chosen.size, chosen.size == scope.size,
+            { chosen = if (chosen.size == scope.size) arrayListOf() else ArrayList(scope.map { it.id }) },
+            { cancel() }, { actions = true })
+        if (actions && chosen.isNotEmpty()) TrackActionDialog(scope.filter { it.id in chosen }, store, canPlay, onQueue,
+            onClose = { actions = false })
         key(tab, artistId, albumId) {
             LazyColumn(Modifier.weight(1f)) {
                 when {
-                    album != null -> items(album.tracks, key = { it.id }) { TrackRow(it, canPlay, store) { track -> onPlay(album.tracks, track) } }
+                    album != null -> items(album.tracks, key = { it.id }) { ActionTrackRow(it, store, canPlay, selecting, it.id in chosen, { toggle(it.id) }, { selecting = true; chosen = arrayListOf(it.id) }, { onPlay(album.tracks, it) }, onQueue) }
                     artist != null -> {
                         item { Text("Albums", style = MaterialTheme.typography.titleSmall) }
                         items(artistAlbums, key = { "album-${it.id}" }) { group ->
                             GroupRow(group.name, "${group.tracks.size} tracks", group.tracks.first().uri) { albumId = group.id }
                         }
                         item { Text("Songs", style = MaterialTheme.typography.titleSmall) }
-                        items(artist.tracks, key = { "song-${it.id}" }) { TrackRow(it, canPlay, store) { track -> onPlay(artist.tracks, track) } }
+                        items(artist.tracks, key = { "song-${it.id}" }) { ActionTrackRow(it, store, canPlay, selecting, it.id in chosen, { toggle(it.id) }, { selecting = true; chosen = arrayListOf(it.id) }, { onPlay(artist.tracks, it) }, onQueue) }
                     }
                     tab == 1 -> items(artists, key = { it.id }) { group ->
                         GroupRow(group.name, "${group.tracks.size} tracks") { artistId = group.id }
@@ -69,7 +80,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                         val names = group.tracks.map { it.artist }.distinct()
                         GroupRow(group.name, "${if (names.size == 1) names.first() else "Various artists"} • ${group.tracks.size} tracks", group.tracks.first().uri) { albumId = group.id }
                     }
-                    else -> items(tracks, key = { it.id }) { TrackRow(it, canPlay, store) { track -> onPlay(tracks, track) } }
+                    else -> items(tracks, key = { it.id }) { ActionTrackRow(it, store, canPlay, selecting, it.id in chosen, { toggle(it.id) }, { selecting = true; chosen = arrayListOf(it.id) }, { onPlay(tracks, it) }, onQueue) }
                 }
             }
         }
