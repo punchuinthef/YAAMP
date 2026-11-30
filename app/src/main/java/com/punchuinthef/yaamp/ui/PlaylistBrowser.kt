@@ -82,7 +82,7 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { if (selecting) cancel() else selected = null }) { Text("Back") }
-                PlaylistOverflow(menuOpen, { menuOpen = it }) {
+                if (!selecting) PlaylistOverflow(menuOpen, { menuOpen = it }) {
                     if (playlist.id != PlaylistStore.LIKED) {
                         DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; name = playlist.name; naming = true })
                         DropdownMenuItem(text = { Text("Delete") }, onClick = { menuOpen = false; deleting = true })
@@ -97,9 +97,23 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
             Text(playlist.name, style = MaterialTheme.typography.titleLarge)
             Text("${songs.size} tracks")
             if (songs.size != playlist.tracks.size) Text("Some saved tracks are unavailable.")
-            if (selecting) SelectionBar(chosen.size, chosen.size == songs.size,
-                { chosen = if (chosen.size == songs.size) arrayListOf() else ArrayList(songs.map { it.id }) },
-                { cancel() }, { actions = true })
+            if (selecting) Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                TextButton(onClick = { cancel() }) { Text("Cancel") }
+                Text("${chosen.size} selected", modifier = Modifier.weight(1f))
+                ContextOverflow { close ->
+                    if (playlist.id != PlaylistStore.LIKED) {
+                        DropdownMenuItem(text = { Text("Rename") }, onClick = { close(); name = playlist.name; naming = true })
+                        DropdownMenuItem(text = { Text("Delete") }, onClick = { close(); deleting = true })
+                    }
+                    SelectionMenuItems(songs.filter { it.id in chosen }, store, canPlay, onQueue,
+                        chosen.size == songs.size, { chosen = if (chosen.size == songs.size) arrayListOf() else ArrayList(songs.map { it.id }) },
+                        playlist.id, close)
+                    DropdownMenuItem(text = { Text("Export M3U8") }, enabled = !busy, onClick = {
+                        close(); exportId = playlist.id; exporter.launch(playlist.name.replace('/', '_') + ".m3u8")
+                    })
+                    DropdownMenuItem(text = { Text("Reorder") }, onClick = { close(); cancel(); reorder = true })
+                }
+            }
             if (actions && chosen.isNotEmpty()) TrackActionDialog(songs.filter { it.id in chosen }, store, canPlay, onQueue,
                 onClose = { actions = false; cancel() }, removeFrom = playlist.id)
             LazyColumn {
