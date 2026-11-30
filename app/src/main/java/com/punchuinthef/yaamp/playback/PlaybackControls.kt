@@ -2,6 +2,14 @@ package com.punchuinthef.yaamp.playback
 
 import android.content.ComponentName
 import android.net.Uri
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import android.media.AudioManager
@@ -133,6 +141,27 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
         volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
         volumeOpen = true
     }
+    var dragOffset by remember(expanded, lyrics) { mutableFloatStateOf(0f) }
+    val dragScope = rememberCoroutineScope()
+    val dismiss by rememberUpdatedState(onCollapse)
+    val density = LocalDensity.current
+    val dragGesture = Modifier.pointerInput(expanded, lyrics) {
+        detectVerticalDragGestures(
+            onDragStart = { dragOffset = 0f },
+            onVerticalDrag = { change, amount -> change.consume(); dragOffset = (dragOffset + amount).coerceAtLeast(0f) },
+            onDragCancel = {
+                dragScope.launch { Animatable(dragOffset).animateTo(0f, tween(180)) { dragOffset = value } }
+            },
+            onDragEnd = {
+                val close = dragOffset > 80.dp.toPx()
+                val target = if (close) size.height.toFloat() + 1000.dp.toPx() else 0f
+                dragScope.launch {
+                    Animatable(dragOffset).animateTo(target, tween(200)) { dragOffset = value }
+                    if (close) dismiss()
+                    dragOffset = 0f
+                }
+            })
+    }
     if (!expanded && !lyrics) {
         Row(modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(Modifier.weight(1f), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
@@ -151,22 +180,13 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             TextButton(onClick = onLyrics, contentPadding = PaddingValues(4.dp), modifier = Modifier.width(48.dp)) { Text("♫") }
             TextButton(onClick = openVolume, contentPadding = PaddingValues(4.dp), modifier = Modifier.width(48.dp)) { Text("Vol") }
         }
-    } else Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp)) {
-        val dismiss by rememberUpdatedState(onCollapse)
-        Row(Modifier.fillMaxWidth().pointerInput(Unit) {
-            var distance = 0f
-            detectVerticalDragGestures(
-                onDragStart = { distance = 0f },
-                onDragCancel = { distance = 0f },
-                onDragEnd = { if (distance > 64.dp.toPx()) dismiss() },
-                onVerticalDrag = { change, amount -> change.consume(); distance += amount }
-            )
-        }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    } else Column(modifier.fillMaxWidth().graphicsLayer { translationY = dragOffset }.verticalScroll(rememberScrollState()).padding(8.dp)) {
+        Row(Modifier.fillMaxWidth().then(dragGesture), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(if (lyrics) "Lyrics" else "Now Playing", style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = onCollapse) { Text("↓") }
         }
         if (!lyrics) {
-            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxWidth().then(dragGesture), contentAlignment = Alignment.Center) {
                 Artwork(artworkUri, minOf(maxWidth.value.toInt(), 320).coerceAtLeast(48))
             }
             Spacer(Modifier.height(16.dp))
@@ -190,7 +210,7 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             Text(formatTime(duration))
         }
         if (lyrics) {
-            Text("Synced lyrics will be available in Phase 8.", modifier = Modifier.padding(vertical = 24.dp))
+            Text("Synced lyrics will be available in Phase 8.", modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).then(dragGesture).padding(vertical = 24.dp))
         } else {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             TextButton(onClick = { controller.seekToPrevious() }) { Text("Prev") }
