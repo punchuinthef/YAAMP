@@ -14,9 +14,12 @@ import com.punchuinthef.yaamp.library.*
 import java.util.Locale
 import com.punchuinthef.yaamp.artwork.Artwork
 import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current.applicationContext
+    val store = remember(context) { PlaylistStore(context) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var artistId by rememberSaveable { mutableStateOf<Long?>(null) }
     var albumId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -29,10 +32,14 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     BackHandler(enabled = artistId != null || albumId != null, onBack = back)
     Column(modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("Songs", "Artists", "Albums").forEachIndexed { index, name ->
+            listOf("Songs", "Artists", "Albums", "Lists").forEachIndexed { index, name ->
                 if (tab == index) Button(onClick = { artistId = null; albumId = null }) { Text(name) }
                 else TextButton(onClick = { tab = index; artistId = null; albumId = null }) { Text(name) }
             }
+        }
+        if (tab == 3) {
+            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f))
+            return@Column
         }
         if (artistId != null || albumId != null) TextButton(onClick = back) { Text("Back") }
         val heading = when {
@@ -46,14 +53,14 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
         key(tab, artistId, albumId) {
             LazyColumn(Modifier.weight(1f)) {
                 when {
-                    album != null -> items(album.tracks, key = { it.id }) { TrackRow(it, canPlay) { track -> onPlay(album.tracks, track) } }
+                    album != null -> items(album.tracks, key = { it.id }) { TrackRow(it, canPlay, store) { track -> onPlay(album.tracks, track) } }
                     artist != null -> {
                         item { Text("Albums", style = MaterialTheme.typography.titleSmall) }
                         items(artistAlbums, key = { "album-${it.id}" }) { group ->
                             GroupRow(group.name, "${group.tracks.size} tracks", group.tracks.first().uri) { albumId = group.id }
                         }
                         item { Text("Songs", style = MaterialTheme.typography.titleSmall) }
-                        items(artist.tracks, key = { "song-${it.id}" }) { TrackRow(it, canPlay) { track -> onPlay(artist.tracks, track) } }
+                        items(artist.tracks, key = { "song-${it.id}" }) { TrackRow(it, canPlay, store) { track -> onPlay(artist.tracks, track) } }
                     }
                     tab == 1 -> items(artists, key = { it.id }) { group ->
                         GroupRow(group.name, "${group.tracks.size} tracks") { artistId = group.id }
@@ -62,7 +69,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                         val names = group.tracks.map { it.artist }.distinct()
                         GroupRow(group.name, "${if (names.size == 1) names.first() else "Various artists"} • ${group.tracks.size} tracks", group.tracks.first().uri) { albumId = group.id }
                     }
-                    else -> items(tracks, key = { it.id }) { TrackRow(it, canPlay) { track -> onPlay(tracks, track) } }
+                    else -> items(tracks, key = { it.id }) { TrackRow(it, canPlay, store) { track -> onPlay(tracks, track) } }
                 }
             }
         }
@@ -79,14 +86,17 @@ private fun GroupRow(title: String, subtitle: String, uri: Uri? = null, onClick:
 }
 
 @Composable
-private fun TrackRow(track: Track, canPlay: Boolean, onPlay: (Track) -> Unit) {
+private fun TrackRow(track: Track, canPlay: Boolean, store: PlaylistStore, onPlay: (Track) -> Unit) {
     ListItem(modifier = Modifier.clickable(enabled = canPlay) { onPlay(track) },
         leadingContent = { Artwork(track.uri) },
         headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text("${track.artist} • ${track.album}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         trailingContent = {
             val seconds = track.durationMs.coerceAtLeast(0) / 1000
-            Text(String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60))
+            Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                Text(String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60))
+                TrackCollectionActions(track, store)
+            }
         })
     HorizontalDivider()
 }
