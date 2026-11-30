@@ -2,6 +2,8 @@ package com.punchuinthef.yaamp.playback
 
 import android.content.ComponentName
 import android.net.Uri
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import android.media.AudioManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -150,7 +152,16 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             TextButton(onClick = openVolume, contentPadding = PaddingValues(4.dp), modifier = Modifier.width(48.dp)) { Text("Vol") }
         }
     } else Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        val dismiss by rememberUpdatedState(onCollapse)
+        Row(Modifier.fillMaxWidth().pointerInput(Unit) {
+            var distance = 0f
+            detectVerticalDragGestures(
+                onDragStart = { distance = 0f },
+                onDragCancel = { distance = 0f },
+                onDragEnd = { if (distance > 64.dp.toPx()) dismiss() },
+                onVerticalDrag = { change, amount -> change.consume(); distance += amount }
+            )
+        }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(if (lyrics) "Lyrics" else "Now Playing", style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = onCollapse) { Text("↓") }
         }
