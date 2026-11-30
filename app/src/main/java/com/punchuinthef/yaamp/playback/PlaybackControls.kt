@@ -153,10 +153,11 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
     val dragScope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onCollapse)
     val density = LocalDensity.current
+    val scroll = rememberScrollState()
     val dragGesture = Modifier.pointerInput(expanded, lyrics) {
         detectVerticalDragGestures(
             onDragStart = { dragOffset = 0f },
-            onVerticalDrag = { change, amount -> change.consume(); dragOffset = (dragOffset + amount).coerceAtLeast(0f) },
+            onVerticalDrag = { change, amount -> if (scroll.value == 0 && (amount > 0 || dragOffset > 0)) { change.consume(); dragOffset = (dragOffset + amount).coerceAtLeast(0f) } },
             onDragCancel = {
                 dragScope.launch { Animatable(dragOffset).animateTo(0f, tween(180)) { dragOffset = value } }
             },
@@ -183,43 +184,24 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
                         }
                     }
                     PlaybackIcon(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play, if (snapshot.playing) "Pause" else "Play", togglePlay, size = 20)
-                    PlaybackIcon(R.drawable.ic_eighth_note, "Lyrics", onLyrics, size = 20)
                     VolumePopup(volumeOpen, { volumeOpen = false }, volume, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat(), openVolume) { volume = it; audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0) }
                 }
             }
         }
-    } else Column(modifier.fillMaxWidth().graphicsLayer { translationY = dragOffset }.verticalScroll(rememberScrollState()).padding(8.dp)) {
+    } else Column(modifier.fillMaxWidth().graphicsLayer { translationY = dragOffset }.verticalScroll(scroll).padding(8.dp)) {
         Row(Modifier.fillMaxWidth().then(dragGesture), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(if (lyrics) "Lyrics" else "Now Playing", style = MaterialTheme.typography.titleMedium)
+            Text("Now Playing", style = MaterialTheme.typography.titleMedium)
             PlaybackIcon(R.drawable.ic_chevron_down, "Collapse", onCollapse)
         }
         if (!lyrics) {
-            BoxWithConstraints(Modifier.fillMaxWidth().then(dragGesture), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val artSize = minOf(maxWidth.value.toInt(), 360).coerceAtLeast(48)
-                val cardShape = RoundedCornerShape(32.dp)
-                Box(Modifier.size(artSize.dp).clip(cardShape)) {
-                    Artwork(artworkUri, artSize, resolution = 1024, shape = cardShape)
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                        0f to Color.Transparent, 0.45f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.82f))))
-                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 18.dp, vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                            Icon(painterResource(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play),
-                                contentDescription = if (snapshot.playing) "Playing" else "Paused",
-                                tint = Color.White, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(snapshot.title ?: "Playback", color = Color.White,
-                                style = MaterialTheme.typography.titleLarge, maxLines = 2,
-                                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                        }
-                        Text(snapshot.artist.orEmpty(), color = Color.White,
-                            style = MaterialTheme.typography.bodyMedium, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                    }
-                }
+                Artwork(artworkUri, artSize, resolution = 1024, shape = RoundedCornerShape(32.dp))
             }
             Spacer(Modifier.height(16.dp))
+            Text(snapshot.title ?: "Playback", style = MaterialTheme.typography.headlineSmall,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(snapshot.artist.orEmpty(), style = MaterialTheme.typography.bodyMedium)
         }
         snapshot.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         val duration = snapshot.duration
@@ -237,10 +219,8 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             Text(formatTime(if (dragging) (seek * duration).toLong() else position))
             Text(formatTime(duration))
         }
-        if (lyrics) {
-            Text("Synced lyrics will be available in Phase 8.", modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).then(dragGesture).padding(vertical = 24.dp))
-        } else {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        run {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             PlaybackIcon(R.drawable.ic_skip_back, "Previous", { controller.seekToPrevious() }, size = 26)
             FilledIconButton(onClick = togglePlay, modifier = Modifier.size(64.dp)) {
                 Icon(painterResource(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play),
@@ -270,8 +250,10 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             PlaybackIcon(R.drawable.ic_list, "Queue", { queueOpen = true })
             VolumePopup(volumeOpen, { volumeOpen = false }, volume, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat(), openVolume) { volume = it; audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0) }
-            PlaybackIcon(R.drawable.ic_eighth_note, "Lyrics", onLyrics)
         }
+        Spacer(Modifier.height(20.dp))
+        LyricsSection(artworkUri)
+        Spacer(Modifier.height(16.dp))
     }
     }
     if (queueOpen) QueueDialog(controller, revision) { queueOpen = false }
