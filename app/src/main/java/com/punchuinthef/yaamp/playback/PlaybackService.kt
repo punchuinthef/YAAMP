@@ -74,7 +74,7 @@ class PlaybackService : MediaLibraryService() {
                     com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.SessionResult> {
                     if (customCommand.customAction != "yaamp.queue" || controller.packageName != packageName)
                         return super.onCustomCommand(session, controller, customCommand, args)
-                    val ids = args.getLongArray("ids").orEmpty()
+                    val ids = args.getLongArray("ids") ?: longArrayOf()
                     val titles = args.getStringArrayList("titles").orEmpty()
                     val artists = args.getStringArrayList("artists").orEmpty()
                     val albums = args.getStringArrayList("albums").orEmpty()
