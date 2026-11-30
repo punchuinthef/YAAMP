@@ -77,7 +77,10 @@ fun MediaController.enqueueTracks(tracks: List<Track>, next: Boolean) {
 
 @Composable
 fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Boolean, onExpand: () -> Unit, onLyrics: () -> Unit, onCollapse: () -> Unit, modifier: Modifier = Modifier) {
-    if (controller == null) return
+    if (controller == null) {
+        if (expanded || lyrics) TextButton(onClick = onCollapse) { Text("Back") }
+        return
+    }
     var revision by remember(controller) { mutableIntStateOf(0) }
     var position by remember(controller) { mutableLongStateOf(controller.currentPosition) }
     var dragging by remember(controller) { mutableStateOf(false) }
@@ -106,7 +109,10 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             controller.repeatMode, controller.hasNextMediaItem(), controller.playerError?.message,
             controller.mediaItemCount)
     }
-    if (snapshot.count == 0 && snapshot.error == null) return
+    if (snapshot.count == 0 && snapshot.error == null) {
+        if (expanded || lyrics) TextButton(onClick = onCollapse) { Text("Back") }
+        return
+    }
     val context = LocalContext.current
     val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     var volumeOpen by remember { mutableStateOf(false) }
