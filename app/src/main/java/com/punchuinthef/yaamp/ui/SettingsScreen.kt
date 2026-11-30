@@ -14,6 +14,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.provider.DocumentsContract
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -24,9 +29,16 @@ import com.punchuinthef.yaamp.ui.theme.ThemeMode
 @Composable
 fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier) {
     val appearance = LocalAppearance.current
-    var lyricsDirectory by rememberSaveable { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    var lyricsDirectory by remember { mutableStateOf(LyricsDirectoryStore.read(context)) }
+    var pickerError by rememberSaveable { mutableStateOf<String?>(null) }
     val lyricsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) lyricsDirectory = DocumentsContract.getTreeDocumentId(uri)
+        if (uri != null) {
+            if (LyricsDirectoryStore.save(context, uri)) {
+                lyricsDirectory = uri
+                pickerError = null
+            } else pickerError = "Unable to retain folder access. Please choose another directory."
+        }
     }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -61,7 +73,8 @@ fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier) {
         HorizontalDivider()
         Text("Lyrics", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Text("Lyrics directory")
-        Text(lyricsDirectory ?: "Not configured", style = MaterialTheme.typography.bodySmall)
+        Text(lyricsDirectory?.let { DocumentsContract.getTreeDocumentId(it) } ?: "Not configured", style = MaterialTheme.typography.bodySmall)
+        pickerError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         TextButton(onClick = { lyricsPicker.launch(null) }) {
             Text(if (lyricsDirectory == null) "Choose lyrics directory" else "Change lyrics directory")
         }
@@ -71,4 +84,27 @@ fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier) {
         Text("Local music. Your library, your device.", style = MaterialTheme.typography.bodySmall)
     }
 }
+}
+
+internal object LyricsDirectoryStore {
+    private const val PREFS = "yaamp_lyrics"
+    private const val KEY = "directory_uri"
+
+    fun read(context: Context): Uri? {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return null
+        val uri = Uri.parse(raw)
+        return uri.takeIf { candidate ->
+            context.contentResolver.persistedUriPermissions.any { it.uri == candidate && it.isReadPermission }
+        }
+    }
+
+    fun save(context: Context, uri: Uri): Boolean {
+        return try {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, uri.toString()).apply()
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
 }
