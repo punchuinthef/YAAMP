@@ -1,6 +1,8 @@
 package com.punchuinthef.yaamp.playback
 
 import android.content.ComponentName
+import android.net.Uri
+import com.punchuinthef.yaamp.artwork.Artwork
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -81,8 +83,15 @@ fun PlaybackControls(controller: MediaController?) {
     if (snapshot.count == 0 && snapshot.error == null) return
     HorizontalDivider()
     Column(Modifier.fillMaxWidth().padding(8.dp)) {
-        Text(snapshot.title ?: "Playback", maxLines = 1)
-        snapshot.artist?.let { Text(it, maxLines = 1, style = MaterialTheme.typography.bodySmall) }
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Artwork(controller.currentMediaItem?.mediaId?.toLongOrNull()?.let {
+                android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it)
+            }, 56)
+            Column(Modifier.weight(1f)) {
+                Text(snapshot.title ?: "Playback", maxLines = 1)
+                snapshot.artist?.let { Text(it, maxLines = 1, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
         snapshot.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         val duration = snapshot.duration
         val fraction = if (duration > 0) (position.toDouble() / duration).toFloat().coerceIn(0f, 1f) else 0f
