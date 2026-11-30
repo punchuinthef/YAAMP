@@ -100,13 +100,58 @@ fun TrackActionDialog(tracks: List<Track>, store: PlaylistStore, canPlay: Boolea
 }
 
 @Composable
-fun SelectionBar(count: Int, all: Boolean, onAll: () -> Unit, onCancel: () -> Unit, onActions: () -> Unit) {
-    Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onCancel) { Text("Cancel") }
-            TextButton(onClick = onAll) { Text(if (all) "Deselect all" else "Select all") }
+fun SelectionBar(count: Int, all: Boolean, onAll: () -> Unit, onCancel: () -> Unit,
+    tracks: List<Track>, store: PlaylistStore, canPlay: Boolean, onQueue: (List<Track>, Boolean) -> Unit,
+    removeFrom: String? = null, extra: @Composable ColumnScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onCancel) { Text("Cancel") }
+        Text("$count selected", modifier = Modifier.weight(1f))
+        ContextOverflow {
+            SelectionMenuItems(tracks, store, canPlay, onQueue, all, onAll, removeFrom, it)
+            extra()
         }
-        TextButton(enabled = count > 0, onClick = onActions) { Text("$count selected • Actions") }
+    }
+}
+
+@Composable
+fun ContextOverflow(content: @Composable ColumnScope.(() -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = "More actions" }) {
+            val color = MaterialTheme.colorScheme.onSurface
+            androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+                for (i in -1..1) drawCircle(color, radius = 1.7.dp.toPx(),
+                    center = center.copy(y = center.y + i * 6.dp.toPx()))
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            content { open = false }
+        }
+    }
+}
+
+@Composable
+fun SelectionMenuItems(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
+    onQueue: (List<Track>, Boolean) -> Unit, all: Boolean, onAll: () -> Unit,
+    removeFrom: String?, close: () -> Unit) {
+    val playlists by store.playlists.collectAsState()
+    var choosing by remember { mutableStateOf(false) }
+    val ids = tracks.map { it.id }
+    if (choosing) {
+        MenuAction("Back") { choosing = false }
+        playlists.forEach { p ->
+            val unlike = p.id == PlaylistStore.LIKED && ids.all { it in p.tracks }
+            MenuAction(if (unlike) "Remove from Liked Songs" else p.name) {
+                if (unlike) store.removeAll(p.id, ids) else store.addAll(p.id, ids)
+                close()
+            }
+        }
+    } else {
+        MenuAction("Add to queue", canPlay && tracks.isNotEmpty()) { onQueue(tracks, false); close() }
+        MenuAction("Add", tracks.isNotEmpty()) { choosing = true }
+        MenuAction("Play next", canPlay && tracks.isNotEmpty()) { onQueue(tracks, true); close() }
+        if (removeFrom != null) MenuAction("Remove from playlist", tracks.isNotEmpty()) { store.removeAll(removeFrom, ids); close() }
+        MenuAction(if (all) "Deselect all" else "Select all") { onAll(); close() }
     }
 }
 
