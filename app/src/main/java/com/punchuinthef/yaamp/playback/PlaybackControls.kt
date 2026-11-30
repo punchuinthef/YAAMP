@@ -2,6 +2,7 @@ package com.punchuinthef.yaamp.playback
 
 import com.punchuinthef.yaamp.R
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.layout
 import android.content.ComponentName
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
@@ -177,10 +178,10 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
                         }
                     }
                     PlaybackIcon(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play, if (snapshot.playing) "Pause" else "Play", togglePlay, size = 20)
+                    PlaybackIcon(R.drawable.ic_eighth_note, "Lyrics", onLyrics, size = 20)
+                    VolumePopup(volumeOpen, { volumeOpen = false }, volume, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat(), openVolume) { volume = it; audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0) }
                 }
             }
-            PlaybackIcon(R.drawable.ic_eighth_note, "Lyrics", onLyrics, size = 20)
-            PlaybackIcon(R.drawable.ic_volume, "Volume", openVolume, size = 20)
         }
     } else Column(modifier.fillMaxWidth().graphicsLayer { translationY = dragOffset }.verticalScroll(rememberScrollState()).padding(8.dp)) {
         Row(Modifier.fillMaxWidth().then(dragGesture), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -243,18 +244,11 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             PlaybackIcon(R.drawable.ic_list, "Queue", { queueOpen = true })
-            PlaybackIcon(R.drawable.ic_volume, "Volume", openVolume)
+            VolumePopup(volumeOpen, { volumeOpen = false }, volume, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat(), openVolume) { volume = it; audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0) }
             PlaybackIcon(R.drawable.ic_eighth_note, "Lyrics", onLyrics)
         }
     }
     }
-    if (volumeOpen) AlertDialog(onDismissRequest = { volumeOpen = false },
-        title = { Text("Media volume") },
-        text = { Slider(value = volume, onValueChange = {
-            volume = it
-            audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0)
-        }, valueRange = 0f..audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()) },
-        confirmButton = { TextButton(onClick = { volumeOpen = false }) { Text("Done") } })
     if (queueOpen) QueueDialog(controller, revision) { queueOpen = false }
 }
 
@@ -276,5 +270,33 @@ private fun PlaybackIcon(resource: Int, description: String, onClick: () -> Unit
             contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
         )) {
         Icon(painterResource(resource), contentDescription = description, modifier = Modifier.size(size.dp))
+    }
+}
+
+@Composable
+private fun VolumePopup(open: Boolean, close: () -> Unit, volume: Float, maximum: Float,
+    show: () -> Unit, change: (Float) -> Unit) {
+    Box {
+        PlaybackIcon(R.drawable.ic_volume, "Volume", show, size = 20)
+        if (open) androidx.compose.ui.window.Popup(
+            alignment = Alignment.TopCenter,
+            offset = androidx.compose.ui.unit.IntOffset(0, -with(LocalDensity.current) { 184.dp.roundToPx() }),
+            onDismissRequest = close,
+            properties = androidx.compose.ui.window.PopupProperties(focusable = true)
+        ) {
+            Surface(shape = RoundedCornerShape(24.dp), tonalElevation = 6.dp, shadowElevation = 4.dp) {
+                Box(Modifier.size(56.dp, 176.dp), contentAlignment = Alignment.Center) {
+                    Slider(value = volume, onValueChange = change, valueRange = 0f..maximum.coerceAtLeast(1f),
+                        modifier = Modifier.layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0,
+                                maxWidth = constraints.maxHeight, maxHeight = constraints.maxWidth))
+                            layout(placeable.height, placeable.width) {
+                                placeable.placeWithLayer((placeable.height - placeable.width) / 2,
+                                    (placeable.width - placeable.height) / 2) { rotationZ = -90f }
+                            }
+                        })
+                }
+            }
+        }
     }
 }
