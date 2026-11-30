@@ -62,7 +62,6 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text("YAAMP", style = MaterialTheme.typography.headlineMedium)
-            if (granted) TextButton(onClick = { refresh++ }, enabled = !loading) { Text("Rescan") }
         }
         when {
             !granted -> {
@@ -70,11 +69,13 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 Button(onClick = { launcher.launch(permission) }) { Text("Allow audio access") }
                 Text("If access was permanently denied, enable it in Android app settings.")
             }
-            loading -> CircularProgressIndicator()
-            error != null -> Text(error.orEmpty())
+            loading && tracks.isEmpty() -> CircularProgressIndicator()
+            error != null && tracks.isEmpty() -> Column { Text(error.orEmpty()); TextButton(onClick = { refresh++ }) { Text("Retry") } }
             else -> {
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (error != null) Text(error.orEmpty())
                 if (tracks.isEmpty()) Text("No indexed music found.")
-                LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f), { songs, next -> controller?.enqueueTracks(songs, next) })
+                LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f), { songs, next -> controller?.enqueueTracks(songs, next) }, onRescan = { refresh++ })
             }
         }
         }
