@@ -171,7 +171,7 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clickable(interactionSource = null, indication = null, onClick = onExpand), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Artwork(artworkUri, 44)
+                        Artwork(artworkUri, 44, shape = androidx.compose.foundation.shape.CircleShape)
                         Column(Modifier.weight(1f)) {
                             Text(snapshot.title ?: "Playback", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(snapshot.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
@@ -190,7 +190,7 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
         }
         if (!lyrics) {
             BoxWithConstraints(Modifier.fillMaxWidth().then(dragGesture), contentAlignment = Alignment.Center) {
-                Artwork(artworkUri, minOf(maxWidth.value.toInt(), 320).coerceAtLeast(48), resolution = 1024)
+                Artwork(artworkUri, minOf(maxWidth.value.toInt(), 320).coerceAtLeast(48), resolution = 1024, shape = com.punchuinthef.yaamp.artwork.SquircleArtworkShape)
             }
             Spacer(Modifier.height(16.dp))
             Text(snapshot.title ?: "Playback", style = MaterialTheme.typography.headlineSmall)
@@ -285,14 +285,14 @@ private fun VolumePopup(open: Boolean, close: () -> Unit, volume: Float, maximum
             properties = androidx.compose.ui.window.PopupProperties(focusable = true)
         ) {
             Surface(shape = RoundedCornerShape(24.dp), tonalElevation = 6.dp, shadowElevation = 4.dp) {
-                Box(Modifier.size(56.dp, 176.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(44.dp, 176.dp), contentAlignment = Alignment.Center) {
                     Slider(value = volume, onValueChange = change, valueRange = 0f..maximum.coerceAtLeast(1f),
                         modifier = Modifier.layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0,
                                 maxWidth = constraints.maxHeight, maxHeight = constraints.maxWidth))
                             layout(placeable.height, placeable.width) {
                                 placeable.placeWithLayer((placeable.height - placeable.width) / 2,
-                                    (placeable.width - placeable.height) / 2) { rotationZ = -90f }
+                                    (placeable.width - placeable.height) / 2) { rotationZ = -90f; scaleY = 0.45f }
                             }
                         })
                 }
