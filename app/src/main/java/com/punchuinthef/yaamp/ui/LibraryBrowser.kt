@@ -71,7 +71,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
         if (album != null) Text(album.name, style = MaterialTheme.typography.titleMedium)
         if (selecting) SelectionBar(chosen.size, chosen.size == scope.size,
             { chosen = if (chosen.size == scope.size) arrayListOf() else ArrayList(scope.map { it.id }) },
-            { cancel() }, { actions = true })
+            { cancel() }, scope.filter { it.id in chosen }, store, canPlay, onQueue)
         if (actions && chosen.isNotEmpty()) TrackActionDialog(scope.filter { it.id in chosen }, store, canPlay, onQueue,
             onClose = { actions = false })
         key(tab, artistId, albumId) {
