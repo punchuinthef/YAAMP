@@ -20,7 +20,7 @@ import com.punchuinthef.yaamp.artwork.Artwork
 
 @Composable
 fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
-                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit) {
+                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}) {
     val playlists by store.playlists.collectAsState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
@@ -115,7 +115,7 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
                     } else ActionTrackRow(track, store, canPlay, selecting, track.id in chosen,
                         { chosen = ArrayList(if (track.id in chosen) chosen.filterNot { it == track.id } else chosen + track.id) },
                         { selecting = true; chosen = arrayListOf(track.id) },
-                        { onPlay(songs, track) }, onQueue, playlist.id)
+                        { onPlay(songs, track) }, onQueue, playlist.id, { onAlbum(track) }, { onArtist(track) })
                 }
             }
         }
