@@ -1,5 +1,7 @@
 package com.punchuinthef.yaamp.playback
 
+import com.punchuinthef.yaamp.R
+import androidx.compose.ui.res.painterResource
 import android.content.ComponentName
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
@@ -174,20 +176,20 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
                             Text(snapshot.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    TextButton(onClick = togglePlay, contentPadding = PaddingValues(4.dp)) { Text(if (snapshot.playing) "Ⅱ" else "▶") }
+                    PlaybackIcon(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play, if (snapshot.playing) "Pause" else "Play", togglePlay, size = 20)
                 }
             }
-            TextButton(onClick = onLyrics, contentPadding = PaddingValues(4.dp), modifier = Modifier.width(48.dp)) { Text("♫") }
-            TextButton(onClick = openVolume, contentPadding = PaddingValues(4.dp), modifier = Modifier.width(48.dp)) { Text("Vol") }
+            PlaybackIcon(R.drawable.ic_eighth_note, "Lyrics", onLyrics, size = 20)
+            PlaybackIcon(R.drawable.ic_volume, "Volume", openVolume, size = 20)
         }
     } else Column(modifier.fillMaxWidth().graphicsLayer { translationY = dragOffset }.verticalScroll(rememberScrollState()).padding(8.dp)) {
         Row(Modifier.fillMaxWidth().then(dragGesture), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(if (lyrics) "Lyrics" else "Now Playing", style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = onCollapse) { Text("↓") }
+            PlaybackIcon(R.drawable.ic_chevron_down, "Collapse", onCollapse)
         }
         if (!lyrics) {
             BoxWithConstraints(Modifier.fillMaxWidth().then(dragGesture), contentAlignment = Alignment.Center) {
-                Artwork(artworkUri, minOf(maxWidth.value.toInt(), 320).coerceAtLeast(48))
+                Artwork(artworkUri, minOf(maxWidth.value.toInt(), 320).coerceAtLeast(48), resolution = 1024)
             }
             Spacer(Modifier.height(16.dp))
             Text(snapshot.title ?: "Playback", style = MaterialTheme.typography.headlineSmall)
@@ -213,37 +215,36 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             Text("Synced lyrics will be available in Phase 8.", modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).then(dragGesture).padding(vertical = 24.dp))
         } else {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton(onClick = { controller.seekToPrevious() }) { Text("Prev") }
-            Button(onClick = {
-                if (controller.playWhenReady) controller.pause() else {
-                    if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
-                    if (controller.playbackState == Player.STATE_ENDED) controller.seekTo(0)
-                    controller.play()
-                }
-            }) { Text(if (snapshot.playing) "Pause" else "Play") }
-            TextButton(onClick = { controller.seekToNextMediaItem() }, enabled = snapshot.next) { Text("Next") }
+            PlaybackIcon(R.drawable.ic_skip_back, "Previous", { controller.seekToPrevious() }, size = 26)
+            FilledIconButton(onClick = togglePlay, modifier = Modifier.size(64.dp)) {
+                Icon(painterResource(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play),
+                    contentDescription = if (snapshot.playing) "Pause" else "Play", modifier = Modifier.size(32.dp))
+            }
+            PlaybackIcon(R.drawable.ic_skip_forward, "Next", { controller.seekToNextMediaItem() }, size = 26, enabled = snapshot.next)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton(onClick = { controller.shuffleModeEnabled = !snapshot.shuffle }) {
-                Text(if (snapshot.shuffle) "Shuffle on" else "Shuffle off")
-            }
-            TextButton(onClick = {
+            PlaybackIcon(R.drawable.ic_shuffle, if (snapshot.shuffle) "Shuffle on" else "Shuffle off",
+                { controller.shuffleModeEnabled = !snapshot.shuffle }, active = snapshot.shuffle, size = 22)
+            PlaybackIcon(when (snapshot.repeat) {
+                Player.REPEAT_MODE_ALL -> R.drawable.ic_repeat
+                Player.REPEAT_MODE_ONE -> R.drawable.ic_repeat_1
+                else -> R.drawable.ic_repeat_off
+            }, when (snapshot.repeat) {
+                Player.REPEAT_MODE_ALL -> "Repeat all"
+                Player.REPEAT_MODE_ONE -> "Repeat one"
+                else -> "Repeat off"
+            }, {
                 controller.repeatMode = when (snapshot.repeat) {
                     Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
                     Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
                     else -> Player.REPEAT_MODE_OFF
                 }
-            }) { Text(when (snapshot.repeat) {
-                Player.REPEAT_MODE_ALL -> "Repeat all"
-                Player.REPEAT_MODE_ONE -> "Repeat one"
-                else -> "Repeat off"
-            }) }
+            }, active = snapshot.repeat != Player.REPEAT_MODE_OFF, size = 22)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton(onClick = { queueOpen = true }) { Text("Queue") }
-            TextButton(onClick = openVolume) { Text("Volume") }
-            TextButton(onClick = onLyrics) { Text("Lyrics") }
-            TextButton(onClick = { controller.stop(); controller.clearMediaItems(); queueOpen = false; onCollapse() }) { Text("Stop") }
+            PlaybackIcon(R.drawable.ic_list, "Queue", { queueOpen = true })
+            PlaybackIcon(R.drawable.ic_volume, "Volume", openVolume)
+            PlaybackIcon(R.drawable.ic_eighth_note, "Lyrics", onLyrics)
         }
     }
     }
@@ -264,4 +265,16 @@ private data class PlaybackSnapshot(val title: String?, val artist: String?, val
 private fun formatTime(ms: Long): String {
     val seconds = ms.coerceAtLeast(0L) / 1000
     return java.lang.String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+}
+
+@Composable
+private fun PlaybackIcon(resource: Int, description: String, onClick: () -> Unit,
+    size: Int = 24, enabled: Boolean = true, active: Boolean = false) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp),
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = if (active) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+        )) {
+        Icon(painterResource(resource), contentDescription = description, modifier = Modifier.size(size.dp))
+    }
 }
