@@ -99,7 +99,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
 
 @Composable
 private fun GroupRow(title: String, subtitle: String, uri: Uri? = null, onClick: () -> Unit) {
-    ListItem(modifier = Modifier.clickable(onClick = onClick),
+    ListItem(modifier = Modifier.clickable(interactionSource = null, indication = null, onClick = onClick),
         leadingContent = { Artwork(uri) },
         headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) })
