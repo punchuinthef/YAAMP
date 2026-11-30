@@ -51,7 +51,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                             GroupRow(group.name, "${group.tracks.size} tracks") { albumId = group.id }
                         }
                         item { Text("Songs", style = MaterialTheme.typography.titleSmall) }
-                        items(artist.tracks, key = { "song-${it.id}" }) { TrackRow(it, canPlay, onPlay) }
+                        items(artist.tracks, key = { "song-${it.id}" }) { TrackRow(it, canPlay) { track -> onPlay(artist.tracks, track) } }
                     }
                     tab == 1 -> items(artists, key = { it.id }) { group ->
                         GroupRow(group.name, "${group.tracks.size} tracks") { artistId = group.id }
@@ -60,7 +60,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                         val names = group.tracks.map { it.artist }.distinct()
                         GroupRow(group.name, "${if (names.size == 1) names.first() else "Various artists"} • ${group.tracks.size} tracks") { albumId = group.id }
                     }
-                    else -> items(tracks, key = { it.id }) { TrackRow(it, canPlay, onPlay) }
+                    else -> items(tracks, key = { it.id }) { TrackRow(it, canPlay) { track -> onPlay(tracks, track) } }
                 }
             }
         }
