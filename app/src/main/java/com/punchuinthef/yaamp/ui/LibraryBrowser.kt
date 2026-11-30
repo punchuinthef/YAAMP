@@ -17,6 +17,10 @@ import com.punchuinthef.yaamp.library.*
 import java.util.Locale
 import com.punchuinthef.yaamp.artwork.Artwork
 import android.net.Uri
+import com.punchuinthef.yaamp.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
@@ -58,7 +62,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist)
             return@Column
         }
-        if (artistId != null || albumId != null) TextButton(onClick = back) { Text("Back") }
+        if (artistId != null || albumId != null) IconButton(onClick = back) { Icon(painterResource(R.drawable.ic_arrow_left), contentDescription = "Back") }
         if (album != null) Text(album.name, style = MaterialTheme.typography.titleMedium)
         if (selecting) SelectionBar(chosen.size, chosen.size == scope.size,
             { chosen = if (chosen.size == scope.size) arrayListOf() else ArrayList(scope.map { it.id }) },
@@ -77,7 +81,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                         }
                     }
                     tab == 1 -> items(artists, key = { it.id }) { group ->
-                        GroupRow(group.name, "${group.tracks.size} tracks") { artistId = group.id }
+                        GroupRow(group.name, "${group.tracks.size} tracks", artistPlaceholder = true) { artistId = group.id }
                     }
                     tab == 2 -> items(albums, key = { it.id }) { group ->
                         val names = group.tracks.map { it.artist }.distinct()
@@ -91,9 +95,13 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
 }
 
 @Composable
-private fun GroupRow(title: String, subtitle: String, uri: Uri? = null, onClick: () -> Unit) {
+private fun GroupRow(title: String, subtitle: String, uri: Uri? = null, artistPlaceholder: Boolean = false, onClick: () -> Unit) {
     ListItem(modifier = Modifier.clickable(interactionSource = null, indication = null, onClick = onClick),
-        leadingContent = { Artwork(uri) },
+        leadingContent = {
+            if (artistPlaceholder) Surface(Modifier.size(48.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_user_round), contentDescription = null, modifier = Modifier.size(24.dp)) }
+            } else Artwork(uri)
+        },
         headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) })
     HorizontalDivider()
