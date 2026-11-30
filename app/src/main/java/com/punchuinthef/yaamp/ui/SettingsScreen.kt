@@ -17,7 +17,8 @@ import com.punchuinthef.yaamp.ui.theme.ThemeMode
 @Composable
 fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier) {
     val appearance = LocalAppearance.current
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
         Text("Appearance", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -55,4 +56,5 @@ fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier) {
         Text("Yet Another Android Music Player")
         Text("Local music. Your library, your device.", style = MaterialTheme.typography.bodySmall)
     }
+}
 }
