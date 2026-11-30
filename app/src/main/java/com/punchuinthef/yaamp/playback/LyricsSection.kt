@@ -1,6 +1,9 @@
 package com.punchuinthef.yaamp.playback
 
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.punchuinthef.yaamp.ui.LyricsDirectoryStore
 import android.provider.MediaStore
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +30,16 @@ private sealed interface LyricsPreview {
 @Composable
 fun LyricsSection(uri: Uri?) {
     val context = LocalContext.current.applicationContext
+    var directory by remember { mutableStateOf(LyricsDirectoryStore.read(context)) }
+    var pickerError by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { selected ->
+        if (selected != null) {
+            if (LyricsDirectoryStore.save(context, selected)) {
+                directory = selected
+                pickerError = false
+            } else pickerError = true
+        }
+    }
     val fallback = MaterialTheme.colorScheme.surfaceVariant
     val tint by produceState(fallback, uri, fallback) {
         value = fallback
@@ -76,7 +89,16 @@ fun LyricsSection(uri: Uri?) {
         contentColor = if (tint == fallback) MaterialTheme.colorScheme.onSurfaceVariant else Color.White) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Lyrics", style = MaterialTheme.typography.titleMedium)
-            when (val state = result) {
+            if (directory == null) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Lyrics isn't setup!", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    Text("Would you like to set it up now?", textAlign = TextAlign.Center)
+                    Button(onClick = { picker.launch(null) }) { Text("Set up lyrics") }
+                    if (pickerError) Text("Unable to retain folder access. Please try another directory.", textAlign = TextAlign.Center)
+                }
+            } else when (val state = result) {
                 LyricsPreview.Loading -> Text("Checking for lyrics…")
                 LyricsPreview.Missing -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
