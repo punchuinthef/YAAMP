@@ -131,10 +131,6 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
         if (expanded || lyrics) TextButton(onClick = onCollapse) { Text("Back") }
         return
     }
-    val context = LocalContext.current
-    val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-    var volumeOpen by remember { mutableStateOf(false) }
-    var volume by remember { mutableFloatStateOf(0f) }
     val artworkUri = controller.currentMediaItem?.mediaId?.toLongOrNull()?.let {
         android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it)
     }
@@ -144,10 +140,6 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             if (controller.playbackState == Player.STATE_ENDED) controller.seekTo(0)
             controller.play()
         }
-    }
-    val openVolume = {
-        volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
-        volumeOpen = true
     }
     var dragOffset by remember(expanded, lyrics) { mutableFloatStateOf(0f) }
     val dragScope = rememberCoroutineScope()
@@ -183,8 +175,9 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
                             Text(snapshot.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    PlaybackIcon(R.drawable.ic_skip_back, "Previous", { controller.seekToPrevious() }, size = 20)
                     PlaybackIcon(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play, if (snapshot.playing) "Pause" else "Play", togglePlay, size = 20)
-                    VolumePopup(volumeOpen, { volumeOpen = false }, volume, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat(), openVolume) { volume = it; audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0) }
+                    PlaybackIcon(R.drawable.ic_skip_forward, "Next", { controller.seekToNextMediaItem() }, size = 20, enabled = snapshot.next)
                 }
             }
         }
@@ -221,16 +214,14 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
         }
         run {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            PlaybackIcon(R.drawable.ic_shuffle, if (snapshot.shuffle) "Shuffle on" else "Shuffle off",
+                { controller.shuffleModeEnabled = !snapshot.shuffle }, active = snapshot.shuffle, size = 22)
             PlaybackIcon(R.drawable.ic_skip_back, "Previous", { controller.seekToPrevious() }, size = 26)
             FilledIconButton(onClick = togglePlay, modifier = Modifier.size(64.dp)) {
                 Icon(painterResource(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play),
                     contentDescription = if (snapshot.playing) "Pause" else "Play", modifier = Modifier.size(32.dp))
             }
             PlaybackIcon(R.drawable.ic_skip_forward, "Next", { controller.seekToNextMediaItem() }, size = 26, enabled = snapshot.next)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            PlaybackIcon(R.drawable.ic_shuffle, if (snapshot.shuffle) "Shuffle on" else "Shuffle off",
-                { controller.shuffleModeEnabled = !snapshot.shuffle }, active = snapshot.shuffle, size = 22)
             PlaybackIcon(when (snapshot.repeat) {
                 Player.REPEAT_MODE_ALL -> R.drawable.ic_repeat
                 Player.REPEAT_MODE_ONE -> R.drawable.ic_repeat_1
@@ -249,7 +240,6 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             PlaybackIcon(R.drawable.ic_list, "Queue", { queueOpen = true })
-            VolumePopup(volumeOpen, { volumeOpen = false }, volume, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat(), openVolume) { volume = it; audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0) }
         }
         Spacer(Modifier.height(20.dp))
         LyricsSection(artworkUri)
@@ -277,33 +267,5 @@ private fun PlaybackIcon(resource: Int, description: String, onClick: () -> Unit
             contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
         )) {
         Icon(painterResource(resource), contentDescription = description, modifier = Modifier.size(size.dp))
-    }
-}
-
-@Composable
-private fun VolumePopup(open: Boolean, close: () -> Unit, volume: Float, maximum: Float,
-    show: () -> Unit, change: (Float) -> Unit) {
-    Box {
-        PlaybackIcon(R.drawable.ic_volume, "Volume", show, size = 20)
-        if (open) androidx.compose.ui.window.Popup(
-            alignment = Alignment.TopCenter,
-            offset = androidx.compose.ui.unit.IntOffset(0, -with(LocalDensity.current) { 184.dp.roundToPx() }),
-            onDismissRequest = close,
-            properties = androidx.compose.ui.window.PopupProperties(focusable = true)
-        ) {
-            Surface(shape = RoundedCornerShape(24.dp), tonalElevation = 6.dp, shadowElevation = 4.dp) {
-                Box(Modifier.size(44.dp, 176.dp), contentAlignment = Alignment.Center) {
-                    Slider(value = volume, onValueChange = change, valueRange = 0f..maximum.coerceAtLeast(1f),
-                        modifier = Modifier.layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0,
-                                maxWidth = constraints.maxHeight, maxHeight = constraints.maxWidth))
-                            layout(placeable.height, placeable.width) {
-                                placeable.placeWithLayer((placeable.height - placeable.width) / 2,
-                                    (placeable.width - placeable.height) / 2) { rotationZ = -90f; scaleY = 0.45f }
-                            }
-                        })
-                }
-            }
-        }
     }
 }
