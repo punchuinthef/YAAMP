@@ -14,7 +14,10 @@ class MusicRepository(private val context: Context) {
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.DURATION
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.ARTIST_ID,
+            MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.TRACK
         )
         val tracks = mutableListOf<Track>()
         val cursor = context.contentResolver.query(
@@ -34,7 +37,10 @@ class MusicRepository(private val context: Context) {
                     title = it.getString(title).orEmpty().ifBlank { "Unknown title" },
                     artist = it.getString(artist).orEmpty().ifBlank { "Unknown artist" },
                     album = it.getString(album).orEmpty().ifBlank { "Unknown album" },
-                    durationMs = it.getLong(duration)
+                    durationMs = it.getLong(duration),
+                    artistId = it.getLong(it.getColumnIndexOrThrow(projection[5])),
+                    albumId = it.getLong(it.getColumnIndexOrThrow(projection[6])),
+                    trackNumber = it.getInt(it.getColumnIndexOrThrow(projection[7]))
                 ))
             }
         }
