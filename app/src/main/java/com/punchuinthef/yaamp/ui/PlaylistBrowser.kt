@@ -73,7 +73,7 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
             }
             LazyColumn {
                 items(playlists, key = { it.id }) { p ->
-                    ListItem(modifier = Modifier.clickable { selected = p.id },
+                    ListItem(modifier = Modifier.clickable(interactionSource = null, indication = null) { selected = p.id },
                         headlineContent = { Text(p.name) },
                         supportingContent = { Text("${p.tracks.count { it in index }} tracks") })
                     HorizontalDivider()
@@ -180,7 +180,7 @@ private fun PlaylistOverflow(open: Boolean, onOpen: (Boolean) -> Unit, content: 
     Box {
         IconButton(onClick = { onOpen(true) }) {
             val color = MaterialTheme.colorScheme.onSurface
-            androidx.compose.foundation.Canvas(Modifier.size(24.dp).then(Modifier)) {
+            androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
                 for (i in -1..1) drawCircle(color, radius = 1.7.dp.toPx(),
                     center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2 + i * 6.dp.toPx()))
             }
