@@ -1,6 +1,8 @@
 package com.punchuinthef.yaamp.ui
 
 import androidx.activity.compose.BackHandler
+import com.punchuinthef.yaamp.R
+import androidx.compose.ui.res.painterResource
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
@@ -81,7 +83,7 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { if (selecting) cancel() else selected = null }) { Text("Back") }
+                IconButton(onClick = { if (selecting) cancel() else selected = null }) { Icon(painterResource(R.drawable.ic_arrow_left), contentDescription = "Back") }
                 if (!selecting) PlaylistOverflow(menuOpen, { menuOpen = it }) {
                     if (playlist.id != PlaylistStore.LIKED) {
                         DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; name = playlist.name; naming = true })
