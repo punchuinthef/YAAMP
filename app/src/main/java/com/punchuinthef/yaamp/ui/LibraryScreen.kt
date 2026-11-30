@@ -1,6 +1,8 @@
 package com.punchuinthef.yaamp.ui
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import com.punchuinthef.yaamp.playback.*
 import android.content.pm.PackageManager
@@ -51,7 +53,12 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
             }
         }
     }
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var lyricsReturn by rememberSaveable { mutableIntStateOf(0) }
+    fun collapse() { page = if (page == 2) lyricsReturn else 0 }
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text("YAAMP", style = MaterialTheme.typography.headlineMedium)
@@ -70,6 +77,14 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f), { songs, next -> controller?.enqueueTracks(songs, next) })
             }
         }
-        PlaybackControls(controller)
+        }
+        if (page != 0) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            PlaybackControls(controller, page == 1, page == 2, { page = 1 },
+                { lyricsReturn = page; page = 2 }, { collapse() }, Modifier.fillMaxSize())
+        }
+        }
+        if (page == 0) PlaybackControls(controller, false, false, { page = 1 },
+            { lyricsReturn = 0; page = 2 }, { collapse() })
     }
+    BackHandler(page != 0) { collapse() }
 }
