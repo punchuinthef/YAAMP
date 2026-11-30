@@ -1,6 +1,8 @@
 package com.punchuinthef.yaamp.ui
 
 import android.Manifest
+import androidx.compose.foundation.clickable
+import com.punchuinthef.yaamp.playback.*
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,6 +25,7 @@ import java.util.Locale
 
 @Composable
 fun LibraryScreen(modifier: Modifier = Modifier) {
+    val controller = rememberPlaybackController()
     val context = LocalContext.current
     val repository = remember(context) { MusicRepository(context.applicationContext) }
     val permission = if (Build.VERSION.SDK_INT >= 33)
@@ -68,6 +71,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 LazyColumn(Modifier.weight(1f)) {
                     items(tracks, key = { it.id }) { track ->
                         ListItem(
+                            modifier = Modifier.clickable(enabled = controller != null) { controller?.playTrack(track) },
                             headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text("${track.artist} • ${track.album}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             trailingContent = {
@@ -80,5 +84,6 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+        PlaybackControls(controller)
     }
 }
