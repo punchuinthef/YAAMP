@@ -28,7 +28,11 @@ fun ActionTrackRow(track: Track, store: PlaylistStore, canPlay: Boolean,
         supportingContent = { Text("${track.artist} • ${track.album}", maxLines = 1) },
         trailingContent = {
             if (!selecting) {
-                if (removeFrom == null) TrackCollectionActions(track, store)
+                if (removeFrom == null) Column {
+                    val seconds = track.durationMs.coerceAtLeast(0) / 1000
+                    Text(String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60))
+                    TrackCollectionActions(track, store)
+                }
                 else TextButton(onClick = { store.remove(removeFrom, track.id) }) { Text("Remove") }
             }
         })
