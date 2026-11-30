@@ -2,6 +2,16 @@ package com.punchuinthef.yaamp.playback
 
 import android.content.ComponentName
 import android.net.Uri
+import android.media.AudioManager
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import com.punchuinthef.yaamp.artwork.Artwork
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -66,7 +76,7 @@ fun MediaController.enqueueTracks(tracks: List<Track>, next: Boolean) {
 }
 
 @Composable
-fun PlaybackControls(controller: MediaController?) {
+fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Boolean, onExpand: () -> Unit, onLyrics: () -> Unit, onCollapse: () -> Unit, modifier: Modifier = Modifier) {
     if (controller == null) return
     var revision by remember(controller) { mutableIntStateOf(0) }
     var position by remember(controller) { mutableLongStateOf(controller.currentPosition) }
@@ -97,16 +107,54 @@ fun PlaybackControls(controller: MediaController?) {
             controller.mediaItemCount)
     }
     if (snapshot.count == 0 && snapshot.error == null) return
-    HorizontalDivider()
-    Column(Modifier.fillMaxWidth().padding(8.dp)) {
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Artwork(controller.currentMediaItem?.mediaId?.toLongOrNull()?.let {
-                android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it)
-            }, 56)
-            Column(Modifier.weight(1f)) {
-                Text(snapshot.title ?: "Playback", maxLines = 1)
-                snapshot.artist?.let { Text(it, maxLines = 1, style = MaterialTheme.typography.bodySmall) }
+    val context = LocalContext.current
+    val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    var volumeOpen by remember { mutableStateOf(false) }
+    var volume by remember { mutableFloatStateOf(0f) }
+    val artworkUri = controller.currentMediaItem?.mediaId?.toLongOrNull()?.let {
+        android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it)
+    }
+    val togglePlay = {
+        if (controller.playWhenReady) controller.pause() else {
+            if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
+            if (controller.playbackState == Player.STATE_ENDED) controller.seekTo(0)
+            controller.play()
+        }
+    }
+    val openVolume = {
+        volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+        volumeOpen = true
+    }
+    if (!expanded && !lyrics) {
+        Row(modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(Modifier.weight(1f), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clickable(onClick = onExpand), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Artwork(artworkUri, 44)
+                        Column(Modifier.weight(1f)) {
+                            Text(snapshot.title ?: "Playback", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(snapshot.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    TextButton(onClick = togglePlay, contentPadding = PaddingValues(4.dp)) { Text(if (snapshot.playing) "Ⅱ" else "▶") }
+                }
             }
+            TextButton(onClick = onLyrics, contentPadding = PaddingValues(4.dp), modifier = Modifier.width(48.dp)) { Text("♫") }
+            TextButton(onClick = openVolume, contentPadding = PaddingValues(4.dp), modifier = Modifier.width(48.dp)) { Text("Vol") }
+        }
+    } else Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(if (lyrics) "Lyrics" else "Now Playing", style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = onCollapse) { Text("↓") }
+        }
+        if (!lyrics) {
+            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Artwork(artworkUri, minOf(maxWidth.value.toInt(), 320).coerceAtLeast(48))
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(snapshot.title ?: "Playback", style = MaterialTheme.typography.headlineSmall)
+            Text(listOfNotNull(snapshot.artist, controller.mediaMetadata.albumTitle?.toString()).joinToString(" • "))
         }
         snapshot.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         val duration = snapshot.duration
@@ -124,6 +172,9 @@ fun PlaybackControls(controller: MediaController?) {
             Text(formatTime(if (dragging) (seek * duration).toLong() else position))
             Text(formatTime(duration))
         }
+        if (lyrics) {
+            Text("Synced lyrics will be available in Phase 8.", modifier = Modifier.padding(vertical = 24.dp))
+        } else {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             TextButton(onClick = { controller.seekToPrevious() }) { Text("Prev") }
             Button(onClick = {
@@ -153,9 +204,19 @@ fun PlaybackControls(controller: MediaController?) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             TextButton(onClick = { queueOpen = true }) { Text("Queue") }
-            TextButton(onClick = { controller.stop(); controller.clearMediaItems(); queueOpen = false }) { Text("Stop") }
+            TextButton(onClick = openVolume) { Text("Volume") }
+            TextButton(onClick = onLyrics) { Text("Lyrics") }
+            TextButton(onClick = { controller.stop(); controller.clearMediaItems(); queueOpen = false; onCollapse() }) { Text("Stop") }
         }
     }
+    }
+    if (volumeOpen) AlertDialog(onDismissRequest = { volumeOpen = false },
+        title = { Text("Media volume") },
+        text = { Slider(value = volume, onValueChange = {
+            volume = it
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0)
+        }, valueRange = 0f..audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()) },
+        confirmButton = { TextButton(onClick = { volumeOpen = false }) { Text("Done") } })
     if (queueOpen) QueueDialog(controller, revision) { queueOpen = false }
 }
 
