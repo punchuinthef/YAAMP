@@ -2,6 +2,9 @@ package com.punchuinthef.yaamp.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,11 +40,22 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     val back: () -> Unit = { if (selecting) cancel() else if (albumId != null) albumId = null else artistId = null }
     BackHandler(enabled = selecting || artistId != null || albumId != null, onBack = back)
     Column(modifier) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("Songs", "Artists", "Albums", "Lists").forEachIndexed { index, name ->
-                if (tab == index) Button(onClick = { artistId = null; albumId = null }) { Text(name) }
-                else TextButton(onClick = { tab = index; artistId = null; albumId = null }) { Text(name) }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(1 to "Artists", 2 to "Albums", 0 to "Songs", 3 to "Playlists", 4 to "About").forEach { (index, name) ->
+                FilterChip(selected = tab == index, onClick = {
+                    cancel(); tab = index; artistId = null; albumId = null
+                }, label = { Text(name) })
             }
+        }
+        HorizontalDivider()
+        if (tab == 4) {
+            Column(Modifier.weight(1f).padding(16.dp)) {
+                Text("YAAMP", style = MaterialTheme.typography.headlineMedium)
+                Text("Yet Another Android Music Player")
+                Spacer(Modifier.height(12.dp))
+                Text("Local music. Your library, your device.")
+            }
+            return@Column
         }
         if (tab == 3) {
             PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue)
