@@ -65,7 +65,8 @@ fun ActionTrackRow(track: Track, store: PlaylistStore, canPlay: Boolean,
 @Composable
 fun TrackActionDialog(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
     onQueue: (List<Track>, Boolean) -> Unit, onClose: () -> Unit,
-    onSelect: (() -> Unit)? = null, onPlay: (() -> Unit)? = null, removeFrom: String? = null) {
+    onSelect: (() -> Unit)? = null, onPlay: (() -> Unit)? = null, removeFrom: String? = null,
+    onAlbum: (() -> Unit)? = null, onArtist: (() -> Unit)? = null, onDetails: (() -> Unit)? = null) {
     val playlists by store.playlists.collectAsState()
     val ids = tracks.map { it.id }
     val liked = playlists.firstOrNull { it.id == PlaylistStore.LIKED }?.tracks.orEmpty().toSet()
@@ -73,12 +74,11 @@ fun TrackActionDialog(tracks: List<Track>, store: PlaylistStore, canPlay: Boolea
     AlertDialog(onDismissRequest = onClose,
         title = { Text(if (tracks.size == 1) tracks.first().title else "${tracks.size} selected tracks") },
         text = {
-            Column {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 if (choosing) {
                     MenuAction("Back") { choosing = false }
-                    androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                        items(playlists.size) { i ->
-                            val p = playlists[i]
+                    Column {
+                        playlists.forEach { p ->
                             MenuAction(if (p.id == PlaylistStore.LIKED && ids.all { it in liked }) "Remove from Liked Songs" else p.name) {
                                 if (p.id == PlaylistStore.LIKED && ids.all { it in liked }) store.removeAll(p.id, ids) else store.addAll(p.id, ids); onClose()
                             }
