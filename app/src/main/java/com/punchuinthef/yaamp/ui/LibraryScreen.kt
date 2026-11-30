@@ -66,22 +66,8 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
             loading -> CircularProgressIndicator()
             error != null -> Text(error.orEmpty())
             else -> {
-                Text("${tracks.size} tracks", style = MaterialTheme.typography.titleMedium)
                 if (tracks.isEmpty()) Text("No indexed music found.")
-                LazyColumn(Modifier.weight(1f)) {
-                    items(tracks, key = { it.id }) { track ->
-                        ListItem(
-                            modifier = Modifier.clickable(enabled = controller != null) { controller?.playTrack(track) },
-                            headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text("${track.artist} • ${track.album}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            trailingContent = {
-                                val seconds = track.durationMs.coerceAtLeast(0) / 1000
-                                Text(String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60))
-                            }
-                        )
-                        HorizontalDivider()
-                    }
-                }
+                LibraryBrowser(tracks, controller != null, { controller?.playTrack(it) }, Modifier.weight(1f))
             }
         }
         PlaybackControls(controller)
