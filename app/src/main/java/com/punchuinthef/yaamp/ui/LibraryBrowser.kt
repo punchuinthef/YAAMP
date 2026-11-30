@@ -14,7 +14,7 @@ import com.punchuinthef.yaamp.library.*
 import java.util.Locale
 
 @Composable
-fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (Track) -> Unit, modifier: Modifier = Modifier) {
+fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var artistId by rememberSaveable { mutableStateOf<Long?>(null) }
     var albumId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -44,7 +44,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (Track) -> Uni
         key(tab, artistId, albumId) {
             LazyColumn(Modifier.weight(1f)) {
                 when {
-                    album != null -> items(album.tracks, key = { it.id }) { TrackRow(it, canPlay, onPlay) }
+                    album != null -> items(album.tracks, key = { it.id }) { TrackRow(it, canPlay) { track -> onPlay(album.tracks, track) } }
                     artist != null -> {
                         item { Text("Albums", style = MaterialTheme.typography.titleSmall) }
                         items(artistAlbums, key = { "album-${it.id}" }) { group ->
