@@ -75,7 +75,9 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
         if (actions && chosen.isNotEmpty()) TrackActionDialog(scope.filter { it.id in chosen }, store, canPlay, onQueue,
             onClose = { actions = false })
         key(tab, artistId, albumId) {
-            LazyColumn(Modifier.weight(1f)) {
+            if (album == null && (artist != null || tab == 2)) {
+                AlbumGrid(if (artist != null) artistAlbums else albums, Modifier.weight(1f)) { albumId = it.id }
+            } else LazyColumn(Modifier.weight(1f)) {
                 when {
                     album != null -> items(album.tracks, key = { it.id }) { ActionTrackRow(it, store, canPlay, selecting, it.id in chosen, { toggle(it.id) }, { selecting = true; chosen = arrayListOf(it.id) }, { onPlay(album.tracks, it) }, onQueue, onAlbum = { openAlbum(it) }, onArtist = { openArtist(it) }) }
                     artist != null -> {
