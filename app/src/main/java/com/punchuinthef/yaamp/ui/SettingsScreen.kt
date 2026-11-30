@@ -6,7 +6,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.provider.DocumentsContract
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -17,6 +24,10 @@ import com.punchuinthef.yaamp.ui.theme.ThemeMode
 @Composable
 fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier) {
     val appearance = LocalAppearance.current
+    var lyricsDirectory by rememberSaveable { mutableStateOf<String?>(null) }
+    val lyricsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) lyricsDirectory = DocumentsContract.getTreeDocumentId(uri)
+    }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -50,7 +61,10 @@ fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier) {
         HorizontalDivider()
         Text("Lyrics", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Text("Lyrics directory")
-        Text("Not configured — coming in Phase 8", style = MaterialTheme.typography.bodySmall)
+        Text(lyricsDirectory ?: "Not configured", style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { lyricsPicker.launch(null) }) {
+            Text(if (lyricsDirectory == null) "Choose lyrics directory" else "Change lyrics directory")
+        }
         HorizontalDivider()
         Text("About YAAMP", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Text("Yet Another Android Music Player")
