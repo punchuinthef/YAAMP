@@ -51,14 +51,15 @@ fun ActionTrackRow(track: Track, store: PlaylistStore, canPlay: Boolean,
                         }
                     }
                 }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    TrackMenuItems(listOf(track), store, canPlay, onQueue, { menu = false },
+                        onPlay = onPlay, removeFrom = removeFrom, onAlbum = onAlbum, onArtist = onArtist,
+                        onDetails = { details = true }, onSelect = onSelect)
+                }
             }
         }
     }
     HorizontalDivider()
-    if (menu) TrackActionDialog(listOf(track), store, canPlay, onQueue,
-        onClose = { menu = false },
-        onPlay = { menu = false; onPlay() }, removeFrom = removeFrom,
-        onAlbum = onAlbum, onArtist = onArtist, onDetails = { menu = false; details = true })
     if (details) TrackDetails(track) { details = false }
 }
 
@@ -134,25 +135,8 @@ fun ContextOverflow(content: @Composable ColumnScope.(() -> Unit) -> Unit) {
 fun SelectionMenuItems(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
     onQueue: (List<Track>, Boolean) -> Unit, all: Boolean, onAll: () -> Unit,
     removeFrom: String?, close: () -> Unit) {
-    val playlists by store.playlists.collectAsState()
-    var choosing by remember { mutableStateOf(false) }
-    val ids = tracks.map { it.id }
-    if (choosing) {
-        MenuAction("Back") { choosing = false }
-        playlists.forEach { p ->
-            val unlike = p.id == PlaylistStore.LIKED && ids.all { it in p.tracks }
-            MenuAction(if (unlike) "Remove from Liked Songs" else p.name) {
-                if (unlike) store.removeAll(p.id, ids) else store.addAll(p.id, ids)
-                close()
-            }
-        }
-    } else {
-        MenuAction("Add to queue", canPlay && tracks.isNotEmpty()) { onQueue(tracks, false); close() }
-        MenuAction("Add", tracks.isNotEmpty()) { choosing = true }
-        MenuAction("Play next", canPlay && tracks.isNotEmpty()) { onQueue(tracks, true); close() }
-        if (removeFrom != null) MenuAction("Remove from playlist", tracks.isNotEmpty()) { store.removeAll(removeFrom, ids); close() }
-        MenuAction(if (all) "Deselect all" else "Select all") { onAll(); close() }
-    }
+    TrackMenuItems(tracks, store, canPlay, onQueue, close, removeFrom = removeFrom)
+    MenuAction(if (all) "Deselect all" else "Select all") { onAll(); close() }
 }
 
 @Composable
@@ -193,4 +177,35 @@ private fun TrackDetails(track: Track, close: () -> Unit) {
             }
         }
     }, confirmButton = { TextButton(onClick = close) { Text("Close") } })
+}
+
+@Composable
+private fun TrackMenuItems(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
+    onQueue: (List<Track>, Boolean) -> Unit, close: () -> Unit,
+    onPlay: (() -> Unit)? = null, removeFrom: String? = null,
+    onAlbum: (() -> Unit)? = null, onArtist: (() -> Unit)? = null,
+    onDetails: (() -> Unit)? = null, onSelect: (() -> Unit)? = null) {
+    val playlists by store.playlists.collectAsState()
+    val ids = tracks.map { it.id }
+    var choosing by remember { mutableStateOf(false) }
+    if (choosing) {
+        MenuAction("Back") { choosing = false }
+        playlists.forEach { p ->
+            val unlike = p.id == PlaylistStore.LIKED && ids.all { it in p.tracks }
+            MenuAction(if (unlike) "Remove from Liked Songs" else p.name) {
+                if (unlike) store.removeAll(p.id, ids) else store.addAll(p.id, ids)
+                close()
+            }
+        }
+    } else {
+        if (onPlay != null) MenuAction("Play", canPlay) { close(); onPlay() }
+        MenuAction("Play next", canPlay && tracks.isNotEmpty()) { onQueue(tracks, true); close() }
+        MenuAction("Add to queue", canPlay && tracks.isNotEmpty()) { onQueue(tracks, false); close() }
+        MenuAction("Add", tracks.isNotEmpty()) { choosing = true }
+        if (onAlbum != null) MenuAction("Album") { close(); onAlbum() }
+        if (onArtist != null) MenuAction("Artist") { close(); onArtist() }
+        if (onDetails != null) MenuAction("Track details") { close(); onDetails() }
+        if (removeFrom != null) MenuAction("Remove from playlist", tracks.isNotEmpty()) { store.removeAll(removeFrom, ids); close() }
+        if (onSelect != null) MenuAction("Select multiple") { close(); onSelect() }
+    }
 }
