@@ -68,14 +68,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             return@Column
         }
         if (artistId != null || albumId != null) TextButton(onClick = back) { Text("Back") }
-        val heading = when {
-            album != null -> album.name
-            artist != null -> artist.name
-            tab == 1 -> "${artists.size} artists"
-            tab == 2 -> "${albums.size} albums"
-            else -> "${tracks.size} tracks"
-        }
-        if (artist == null || album != null) Text(heading, style = MaterialTheme.typography.titleMedium)
+        if (album != null) Text(album.name, style = MaterialTheme.typography.titleMedium)
         if (selecting) SelectionBar(chosen.size, chosen.size == scope.size,
             { chosen = if (chosen.size == scope.size) arrayListOf() else ArrayList(scope.map { it.id }) },
             { cancel() }, { actions = true })
