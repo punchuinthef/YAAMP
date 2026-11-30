@@ -17,7 +17,8 @@ class MusicRepository(private val context: Context) {
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.ARTIST_ID,
             MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.TRACK
+            MediaStore.Audio.Media.TRACK,
+            MediaStore.Audio.Media.DATA
         )
         val tracks = mutableListOf<Track>()
         val cursor = context.contentResolver.query(
@@ -40,7 +41,8 @@ class MusicRepository(private val context: Context) {
                     durationMs = it.getLong(duration),
                     artistId = it.getLong(it.getColumnIndexOrThrow(projection[5])),
                     albumId = it.getLong(it.getColumnIndexOrThrow(projection[6])),
-                    trackNumber = it.getInt(it.getColumnIndexOrThrow(projection[7]))
+                    trackNumber = it.getInt(it.getColumnIndexOrThrow(projection[7])),
+                    filePath = it.getString(it.getColumnIndexOrThrow(projection[8])).orEmpty()
                 ))
             }
         }
