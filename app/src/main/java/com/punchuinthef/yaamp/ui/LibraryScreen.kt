@@ -54,8 +54,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
         }
     }
     var page by rememberSaveable { mutableIntStateOf(0) }
-    var lyricsReturn by rememberSaveable { mutableIntStateOf(0) }
-    fun collapse() { page = if (page == 2) lyricsReturn else 0 }
+    fun collapse() { page = 0 }
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
         Column(Modifier.fillMaxSize()) {
@@ -80,12 +79,12 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
         }
         }
         if (page != 0) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            PlaybackControls(controller, page == 1, page == 2, { page = 1 },
-                { lyricsReturn = page; page = 2 }, { collapse() }, Modifier.fillMaxSize())
+            PlaybackControls(controller, true, false, { page = 1 },
+                {}, { collapse() }, Modifier.fillMaxSize())
         }
         }
         if (page == 0) PlaybackControls(controller, false, false, { page = 1 },
-            { lyricsReturn = 0; page = 2 }, { collapse() })
+            {}, { collapse() })
     }
     BackHandler(page != 0) { collapse() }
 }
