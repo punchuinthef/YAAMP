@@ -49,5 +49,12 @@ class PlaylistStore(context: Context) {
     fun remove(id: String, track: Long) = save(state.value.map {
         if (it.id == id) it.copy(tracks = it.tracks.filterNot { t -> t == track }) else it
     })
+    fun addAll(id: String, tracks: List<Long>) = save(state.value.map {
+        if (it.id == id) it.copy(tracks = (it.tracks + tracks).distinct()) else it
+    })
+    fun removeAll(id: String, tracks: List<Long>) {
+        val ids = tracks.toSet()
+        save(state.value.map { if (it.id == id) it.copy(tracks = it.tracks.filterNot { t -> t in ids }) else it })
+    }
     companion object { const val LIKED = "liked" }
 }
