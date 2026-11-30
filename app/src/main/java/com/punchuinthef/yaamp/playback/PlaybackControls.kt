@@ -3,6 +3,11 @@ package com.punchuinthef.yaamp.playback
 import com.punchuinthef.yaamp.R
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import android.content.ComponentName
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
@@ -190,11 +195,31 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
         }
         if (!lyrics) {
             BoxWithConstraints(Modifier.fillMaxWidth().then(dragGesture), contentAlignment = Alignment.Center) {
-                Artwork(artworkUri, minOf(maxWidth.value.toInt(), 320).coerceAtLeast(48), resolution = 1024, shape = com.punchuinthef.yaamp.artwork.SquircleArtworkShape)
+                val artSize = minOf(maxWidth.value.toInt(), 360).coerceAtLeast(48)
+                val cardShape = RoundedCornerShape(32.dp)
+                Box(Modifier.size(artSize.dp).clip(cardShape)) {
+                    Artwork(artworkUri, artSize, resolution = 1024, shape = cardShape)
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                        0f to Color.Transparent, 0.45f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.82f))))
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 18.dp, vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Icon(painterResource(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play),
+                                contentDescription = if (snapshot.playing) "Playing" else "Paused",
+                                tint = Color.White, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(snapshot.title ?: "Playback", color = Color.White,
+                                style = MaterialTheme.typography.titleLarge, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                        }
+                        Text(snapshot.artist.orEmpty(), color = Color.White,
+                            style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
-            Text(snapshot.title ?: "Playback", style = MaterialTheme.typography.headlineSmall)
-            Text(listOfNotNull(snapshot.artist, controller.mediaMetadata.albumTitle?.toString()).joinToString(" • "))
         }
         snapshot.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         val duration = snapshot.duration
