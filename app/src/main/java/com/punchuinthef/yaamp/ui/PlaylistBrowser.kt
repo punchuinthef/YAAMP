@@ -62,11 +62,14 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
     var actions by remember { mutableStateOf(false) }
     fun cancel() { selecting = false; chosen = arrayListOf() }
     BackHandler(playlist != null) { if (selecting) cancel() else selected = null }
+    var menuOpen by remember(selected) { mutableStateOf(false) }
     Column(modifier) {
         if (playlist == null) {
-            Row {
-                TextButton(onClick = { name = ""; naming = true }) { Text("New playlist") }
-                TextButton(enabled = !busy, onClick = { importer.launch(arrayOf("*/*")) }) { Text("Import M3U") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                PlaylistOverflow(menuOpen, { menuOpen = it }) {
+                    DropdownMenuItem(text = { Text("New playlist") }, onClick = { menuOpen = false; name = ""; naming = true })
+                    DropdownMenuItem(text = { Text("Import M3U") }, enabled = !busy, onClick = { menuOpen = false; importer.launch(arrayOf("*/*")) })
+                }
             }
             LazyColumn {
                 items(playlists, key = { it.id }) { p ->
@@ -79,20 +82,20 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { if (selecting) cancel() else selected = null }) { Text("Back") }
-                if (playlist.id != PlaylistStore.LIKED) {
-                    TextButton(onClick = { name = playlist.name; naming = true }) { Text("Rename") }
-                    TextButton(onClick = { deleting = true }) { Text("Delete") }
+                PlaylistOverflow(menuOpen, { menuOpen = it }) {
+                    if (playlist.id != PlaylistStore.LIKED) {
+                        DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; name = playlist.name; naming = true })
+                        DropdownMenuItem(text = { Text("Delete") }, onClick = { menuOpen = false; deleting = true })
+                    }
+                    DropdownMenuItem(text = { Text("Export M3U8") }, enabled = !busy, onClick = {
+                        menuOpen = false; exportId = playlist.id
+                        exporter.launch(playlist.name.replace('/', '_') + ".m3u8")
+                    })
+                    DropdownMenuItem(text = { Text(if (reorder) "Done" else "Reorder") }, onClick = { menuOpen = false; cancel(); reorder = !reorder })
                 }
             }
             Text(playlist.name, style = MaterialTheme.typography.titleLarge)
             Text("${songs.size} tracks")
-            Row {
-                TextButton(enabled = !busy, onClick = {
-                    exportId = playlist.id
-                    exporter.launch(playlist.name.replace('/', '_') + ".m3u8")
-                }) { Text("Export M3U8") }
-                TextButton(onClick = { cancel(); reorder = !reorder }) { Text(if (reorder) "Done" else "Reorder") }
-            }
             if (songs.size != playlist.tracks.size) Text("Some saved tracks are unavailable.")
             if (selecting) SelectionBar(chosen.size, chosen.size == songs.size,
                 { chosen = if (chosen.size == songs.size) arrayListOf() else ArrayList(songs.map { it.id }) },
@@ -169,5 +172,19 @@ fun TrackCollectionActions(track: Track, store: PlaylistStore) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PlaylistOverflow(open: Boolean, onOpen: (Boolean) -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Box {
+        IconButton(onClick = { onOpen(true) }) {
+            val color = MaterialTheme.colorScheme.onSurface
+            androidx.compose.foundation.Canvas(Modifier.size(24.dp).then(Modifier)) {
+                for (i in -1..1) drawCircle(color, radius = 1.7.dp.toPx(),
+                    center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2 + i * 6.dp.toPx()))
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { onOpen(false) }, content = content)
     }
 }
