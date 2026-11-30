@@ -1,6 +1,14 @@
 package com.punchuinthef.yaamp.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -17,24 +25,24 @@ import com.punchuinthef.yaamp.artwork.Artwork
 fun ActionTrackRow(track: Track, store: PlaylistStore, canPlay: Boolean,
     selecting: Boolean, selected: Boolean, onToggle: () -> Unit,
     onSelect: () -> Unit, onPlay: () -> Unit, onQueue: (List<Track>, Boolean) -> Unit,
-    removeFrom: String? = null) {
+    removeFrom: String? = null, onAlbum: (() -> Unit)? = null, onArtist: (() -> Unit)? = null) {
     var menu by remember { mutableStateOf(false) }
-    ListItem(modifier = Modifier.combinedClickable(onClick = {
+    var details by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().combinedClickable(onClick = {
         if (selecting) onToggle() else if (canPlay) onPlay()
-    }, onLongClick = { if (selecting) onToggle() else onSelect() }),
-        leadingContent = {
+    }, onLongClick = { if (selecting) onToggle() else onSelect() }).padding(vertical = 6.dp)) {
+        Box {
             if (selecting) Checkbox(checked = selected, onCheckedChange = { onToggle() })
             else Artwork(track.uri)
-        },
-        headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text("${track.artist} • ${track.album}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        trailingContent = {
+        }
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        }
+        Box {
             if (!selecting) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val seconds = track.durationMs.coerceAtLeast(0) / 1000
-                    Text(String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60),
-                        style = MaterialTheme.typography.bodySmall)
-                    IconButton(onClick = { menu = true }) {
+                    IconButton(onClick = { menu = true }, modifier = Modifier.semantics { contentDescription = "Track actions" }) {
                         androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
                             val radius = 2.dp.toPx()
                             for (offset in -1..1) drawCircle(
@@ -44,11 +52,14 @@ fun ActionTrackRow(track: Track, store: PlaylistStore, canPlay: Boolean,
                     }
                 }
             }
-        })
+        }
+    }
     HorizontalDivider()
     if (menu) TrackActionDialog(listOf(track), store, canPlay, onQueue,
         onClose = { menu = false },
-        onPlay = { menu = false; onPlay() }, removeFrom = removeFrom)
+        onPlay = { menu = false; onPlay() }, removeFrom = removeFrom,
+        onAlbum = onAlbum, onArtist = onArtist, onDetails = { menu = false; details = true })
+    if (details) TrackDetails(track) { details = false }
 }
 
 @Composable
@@ -64,24 +75,25 @@ fun TrackActionDialog(tracks: List<Track>, store: PlaylistStore, canPlay: Boolea
         text = {
             Column {
                 if (choosing) {
+                    MenuAction("Back") { choosing = false }
                     androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 300.dp)) {
                         items(playlists.size) { i ->
                             val p = playlists[i]
-                            TextButton(onClick = { store.addAll(p.id, ids); onClose() }) { Text(p.name) }
+                            MenuAction(if (p.id == PlaylistStore.LIKED && ids.all { it in liked }) "Remove from Liked Songs" else p.name) {
+                                if (p.id == PlaylistStore.LIKED && ids.all { it in liked }) store.removeAll(p.id, ids) else store.addAll(p.id, ids); onClose()
+                            }
                         }
                     }
                 } else {
-                    if (onPlay != null) TextButton(enabled = canPlay, onClick = onPlay) { Text("Play") }
-                    TextButton(enabled = canPlay, onClick = { onQueue(tracks, true); onClose() }) { Text("Play next") }
-                    TextButton(enabled = canPlay, onClick = { onQueue(tracks, false); onClose() }) { Text("Add to queue") }
-                    TextButton(onClick = { choosing = true }) { Text("Add") }
-                    val allLiked = ids.all { it in liked }
-                    TextButton(onClick = {
-                        if (allLiked) store.removeAll(PlaylistStore.LIKED, ids) else store.addAll(PlaylistStore.LIKED, ids)
-                        onClose()
-                    }) { Text(if (allLiked) "Remove from Liked Songs" else "Add to Liked Songs") }
-                    if (onSelect != null) TextButton(onClick = onSelect) { Text("Select multiple") }
-                    if (removeFrom != null) TextButton(onClick = { store.removeAll(removeFrom, ids); onClose() }) { Text("Remove from playlist") }
+                    if (onPlay != null) MenuAction("Play", canPlay, onPlay)
+                    MenuAction("Play next", canPlay) { onQueue(tracks, true); onClose() }
+                    MenuAction("Add to queue", canPlay) { onQueue(tracks, false); onClose() }
+                    MenuAction("Add") { choosing = true }
+                    if (onAlbum != null) MenuAction("Album") { onClose(); onAlbum() }
+                    if (onArtist != null) MenuAction("Artist") { onClose(); onArtist() }
+                    if (onDetails != null) MenuAction("Track details", action = onDetails)
+                    if (onSelect != null) MenuAction("Select multiple", action = onSelect)
+                    if (removeFrom != null) MenuAction("Remove from playlist") { store.removeAll(removeFrom, ids); onClose() }
                 }
             }
         }, confirmButton = { TextButton(onClick = onClose) { Text("Close") } })
@@ -96,4 +108,44 @@ fun SelectionBar(count: Int, all: Boolean, onAll: () -> Unit, onCancel: () -> Un
         }
         TextButton(enabled = count > 0, onClick = onActions) { Text("$count selected • Actions") }
     }
+}
+
+@Composable
+private fun MenuAction(label: String, enabled: Boolean = true, action: () -> Unit) {
+    DropdownMenuItem(text = { Text(label) }, onClick = action, enabled = enabled)
+}
+
+@Composable
+private fun TrackDetails(track: Track, close: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val extra by produceState<Map<String, String>>(emptyMap(), track.uri) {
+        value = withContext(Dispatchers.IO) {
+            val result = linkedMapOf<String, String>()
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, track.uri)
+                listOf("Year" to android.media.MediaMetadataRetriever.METADATA_KEY_YEAR,
+                    "Genre" to android.media.MediaMetadataRetriever.METADATA_KEY_GENRE,
+                    "MIME type" to android.media.MediaMetadataRetriever.METADATA_KEY_MIMETYPE,
+                    "Bitrate (bps)" to android.media.MediaMetadataRetriever.METADATA_KEY_BITRATE).forEach { (label, key) ->
+                    result[label] = retriever.extractMetadata(key) ?: "Unavailable"
+                }
+            } catch (_: Exception) { } finally { runCatching { retriever.release() } }
+            runCatching { context.contentResolver.openAssetFileDescriptor(track.uri, "r")?.use {
+                if (it.length >= 0) result["File size (bytes)"] = it.length.toString()
+            } }
+            result
+        }
+    }
+    AlertDialog(onDismissRequest = close, title = { Text("Track details") }, text = {
+        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            (linkedMapOf("Title" to track.title, "Artist" to track.artist, "Album" to track.album,
+                "Track number" to (if (track.trackNumber > 0) track.trackNumber.toString() else "Unavailable"),
+                "Duration" to String.format(java.util.Locale.ROOT, "%d:%02d", track.durationMs / 60000, track.durationMs / 1000 % 60),
+                "Location" to track.filePath.ifBlank { track.uri.toString() }) + extra).forEach { (label, value) ->
+                Text(label, style = MaterialTheme.typography.labelMedium)
+                Text(value, modifier = Modifier.padding(bottom = 12.dp))
+            }
+        }
+    }, confirmButton = { TextButton(onClick = close) { Text("Close") } })
 }
