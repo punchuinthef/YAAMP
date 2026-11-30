@@ -56,5 +56,14 @@ class PlaylistStore(context: Context) {
         val ids = tracks.toSet()
         save(state.value.map { if (it.id == id) it.copy(tracks = it.tracks.filterNot { t -> t in ids }) else it })
     }
+    fun move(id: String, track: Long, delta: Int) = save(state.value.map { p ->
+        if (p.id != id) p else {
+            val from = p.tracks.indexOf(track)
+            val to = from + delta
+            if (from < 0 || to !in p.tracks.indices) p else p.copy(tracks = p.tracks.toMutableList().apply {
+                add(to, removeAt(from))
+            })
+        }
+    })
     companion object { const val LIKED = "liked" }
 }
