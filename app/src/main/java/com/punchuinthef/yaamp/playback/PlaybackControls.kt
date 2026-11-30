@@ -185,9 +185,8 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             Text("Now Playing", style = MaterialTheme.typography.titleMedium)
             PlaybackIcon(R.drawable.ic_chevron_down, "Collapse", onCollapse)
         }
+        val controls: @Composable () -> Unit = {
         if (!lyrics) {
-            ArtworkQueuePager(artworkUri, controller, revision)
-            Spacer(Modifier.height(16.dp))
             Text(snapshot.title ?: "Playback", style = MaterialTheme.typography.headlineSmall,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(snapshot.artist.orEmpty(), style = MaterialTheme.typography.bodyMedium)
@@ -208,7 +207,6 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             Text(formatTime(if (dragging) (seek * duration).toLong() else position))
             Text(formatTime(duration))
         }
-        run {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             PlaybackIcon(R.drawable.ic_shuffle, if (snapshot.shuffle) "Shuffle on" else "Shuffle off",
                 { controller.shuffleModeEnabled = !snapshot.shuffle }, active = snapshot.shuffle, size = 22)
@@ -234,10 +232,28 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
                 }
             }, active = snapshot.repeat != Player.REPEAT_MODE_OFF, size = 22)
         }
+
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 600.dp && !lyrics) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { ArtworkQueuePager(artworkUri, controller, revision) }
+                    Column(Modifier.weight(1f)) { controls() }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth()) {
+                    if (!lyrics) {
+                        ArtworkQueuePager(artworkUri, controller, revision)
+                        Spacer(Modifier.height(16.dp))
+                    }
+                    controls()
+                }
+            }
+        }
         Spacer(Modifier.height(20.dp))
         LyricsSection(artworkUri)
         Spacer(Modifier.height(16.dp))
-    }
     }
 }
 
