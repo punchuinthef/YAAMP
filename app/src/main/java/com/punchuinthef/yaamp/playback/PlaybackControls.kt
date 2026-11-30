@@ -49,6 +49,22 @@ fun MediaController.playQueue(tracks: List<Track>, selected: Track) {
     play()
 }
 
+fun MediaController.enqueueTracks(tracks: List<Track>, next: Boolean) {
+    if (tracks.isEmpty()) return
+    // Bound each IPC payload; reverse chunks for insertion immediately after current.
+    val chunks = tracks.chunked(100)
+    (if (next) chunks.asReversed() else chunks).forEach { chunk ->
+        val args = android.os.Bundle().apply {
+            putLongArray("ids", chunk.map { it.id }.toLongArray())
+            putStringArrayList("titles", ArrayList(chunk.map { it.title }))
+            putStringArrayList("artists", ArrayList(chunk.map { it.artist }))
+            putStringArrayList("albums", ArrayList(chunk.map { it.album }))
+            putBoolean("next", next)
+        }
+        sendCustomCommand(androidx.media3.session.SessionCommand("yaamp.queue", android.os.Bundle.EMPTY), args)
+    }
+}
+
 @Composable
 fun PlaybackControls(controller: MediaController?) {
     if (controller == null) return
