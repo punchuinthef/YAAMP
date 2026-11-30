@@ -1,6 +1,9 @@
 package com.punchuinthef.yaamp.playback
 
 import androidx.compose.foundation.layout.*
+import com.punchuinthef.yaamp.artwork.Artwork
+import android.content.ContentUris
+import android.provider.MediaStore
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -29,7 +32,7 @@ fun QueueDialog(controller: MediaController, revision: Int, onClose: () -> Unit)
                 }
             }
         }
-        indices.map { controller.getMediaItemAt(it).mediaMetadata }
+        indices.map { controller.getMediaItemAt(it) }
     }
     AlertDialog(onDismissRequest = onClose, title = { Text("Queue") },
         text = {
@@ -38,8 +41,11 @@ fun QueueDialog(controller: MediaController, revision: Int, onClose: () -> Unit)
                 if (controller.repeatMode == Player.REPEAT_MODE_ONE) Text("Repeating current track")
                 Text("${upcoming.size} upcoming tracks")
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                    items(upcoming) { metadata ->
-                        ListItem(headlineContent = { Text(metadata.title?.toString() ?: "Unknown title") },
+                    items(upcoming) { item ->
+                        val metadata = item.mediaMetadata
+                        ListItem(leadingContent = { Artwork(item.mediaId.toLongOrNull()?.let {
+                            ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it)
+                        }) }, headlineContent = { Text(metadata.title?.toString() ?: "Unknown title") },
                             supportingContent = { Text(metadata.artist?.toString() ?: "Unknown artist") })
                     }
                 }
