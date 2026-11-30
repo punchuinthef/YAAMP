@@ -8,5 +8,8 @@ data class Track(
     val title: String,
     val artist: String,
     val album: String,
-    val durationMs: Long
+    val durationMs: Long,
+    val artistId: Long = 0,
+    val albumId: Long = 0,
+    val trackNumber: Int = 0
 )
