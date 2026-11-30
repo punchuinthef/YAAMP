@@ -1,0 +1,91 @@
+package com.punchuinthef.yaamp.playback
+
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.punchuinthef.yaamp.artwork.ArtworkLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private sealed interface LyricsPreview {
+    object Loading : LyricsPreview
+    object Missing : LyricsPreview
+    object Unavailable : LyricsPreview
+    data class Found(val lines: List<String>) : LyricsPreview
+}
+
+@Composable
+fun LyricsSection(uri: Uri?) {
+    val context = LocalContext.current.applicationContext
+    val fallback = MaterialTheme.colorScheme.surfaceVariant
+    val tint by produceState(fallback, uri, fallback) {
+        value = fallback
+        if (uri != null) {
+            val bitmap = ArtworkLoader.load(context, uri, 64)
+            if (bitmap != null) {
+                val rgb = withContext(Dispatchers.Default) {
+                    var r = 0L; var g = 0L; var b = 0L; var n = 0
+                    for (y in 0 until bitmap.height step 4) for (x in 0 until bitmap.width step 4) {
+                        val pixel = bitmap.getPixel(x, y)
+                        r += android.graphics.Color.red(pixel)
+                        g += android.graphics.Color.green(pixel)
+                        b += android.graphics.Color.blue(pixel)
+                        n++
+                    }
+                    if (n == 0) null else Color((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
+                }
+                if (rgb != null) value = androidx.compose.ui.graphics.lerp(rgb, Color.Black, 0.68f)
+            }
+        }
+    }
+    val result by produceState<LyricsPreview>(LyricsPreview.Loading, uri) {
+        value = LyricsPreview.Loading
+        value = withContext(Dispatchers.IO) {
+            if (uri == null) LyricsPreview.Unavailable else try {
+                val path = context.contentResolver.query(uri, arrayOf(MediaStore.Audio.Media.DATA), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                val audio = path?.let(::File)
+                val folder = audio?.parentFile
+                if (audio == null || folder == null) LyricsPreview.Unavailable else {
+                    val files = folder.listFiles()
+                    if (files == null) LyricsPreview.Unavailable else {
+                        val lrc = files.firstOrNull { it.extension.equals("lrc", true) && it.nameWithoutExtension.equals(audio.nameWithoutExtension, true) }
+                        if (lrc == null) LyricsPreview.Missing
+                        else if (lrc.length() > 1024 * 1024) LyricsPreview.Unavailable
+                        else {
+                            val lines = lrc.readLines().map { it.replace(Regex("^([\\[]\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?\\])+"), "").trim() }
+                                .filter { it.isNotBlank() && !it.startsWith("[") }
+                            if (lines.isEmpty()) LyricsPreview.Unavailable else LyricsPreview.Found(lines)
+                        }
+                    }
+                }
+            } catch (_: Exception) { LyricsPreview.Unavailable }
+        }
+    }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = tint,
+        contentColor = if (tint == fallback) MaterialTheme.colorScheme.onSurfaceVariant else Color.White) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Lyrics", style = MaterialTheme.typography.titleMedium)
+            when (val state = result) {
+                LyricsPreview.Loading -> Text("Checking for lyrics…")
+                LyricsPreview.Missing -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Uh oh! No lyrics file detected!", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    Text("Guess you're singing this one from memory.", textAlign = TextAlign.Center)
+                }
+                LyricsPreview.Unavailable -> Text("Unable to access lyrics. Android may require folder access.")
+                is LyricsPreview.Found -> state.lines.forEach { Text(it, style = MaterialTheme.typography.titleMedium) }
+            }
+        }
+    }
+}
