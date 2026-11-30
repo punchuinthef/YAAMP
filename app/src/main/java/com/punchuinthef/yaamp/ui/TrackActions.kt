@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.punchuinthef.yaamp.library.*
 import com.punchuinthef.yaamp.artwork.Artwork
@@ -19,26 +21,33 @@ fun ActionTrackRow(track: Track, store: PlaylistStore, canPlay: Boolean,
     var menu by remember { mutableStateOf(false) }
     ListItem(modifier = Modifier.combinedClickable(onClick = {
         if (selecting) onToggle() else if (canPlay) onPlay()
-    }, onLongClick = { if (selecting) onToggle() else menu = true }),
+    }, onLongClick = { if (selecting) onToggle() else onSelect() }),
         leadingContent = {
             if (selecting) Checkbox(checked = selected, onCheckedChange = { onToggle() })
             else Artwork(track.uri)
         },
-        headlineContent = { Text(track.title, maxLines = 1) },
-        supportingContent = { Text("${track.artist} • ${track.album}", maxLines = 1) },
+        headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { Text("${track.artist} • ${track.album}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         trailingContent = {
             if (!selecting) {
-                if (removeFrom == null) Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     val seconds = track.durationMs.coerceAtLeast(0) / 1000
-                    Text(String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60))
-                    TrackCollectionActions(track, store)
+                    Text(String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60),
+                        style = MaterialTheme.typography.bodySmall)
+                    IconButton(onClick = { menu = true }) {
+                        androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+                            val radius = 2.dp.toPx()
+                            for (offset in -1..1) drawCircle(
+                                color = androidx.compose.ui.graphics.Color.Gray, radius = radius,
+                                center = center.copy(y = center.y + offset * 6.dp.toPx()))
+                        }
+                    }
                 }
-                else TextButton(onClick = { store.remove(removeFrom, track.id) }) { Text("Remove") }
             }
         })
     HorizontalDivider()
     if (menu) TrackActionDialog(listOf(track), store, canPlay, onQueue,
-        onClose = { menu = false }, onSelect = { menu = false; onSelect() },
+        onClose = { menu = false },
         onPlay = { menu = false; onPlay() }, removeFrom = removeFrom)
 }
 
@@ -65,7 +74,7 @@ fun TrackActionDialog(tracks: List<Track>, store: PlaylistStore, canPlay: Boolea
                     if (onPlay != null) TextButton(enabled = canPlay, onClick = onPlay) { Text("Play") }
                     TextButton(enabled = canPlay, onClick = { onQueue(tracks, true); onClose() }) { Text("Play next") }
                     TextButton(enabled = canPlay, onClick = { onQueue(tracks, false); onClose() }) { Text("Add to queue") }
-                    TextButton(onClick = { choosing = true }) { Text("Add to playlist") }
+                    TextButton(onClick = { choosing = true }) { Text("Add") }
                     val allLiked = ids.all { it in liked }
                     TextButton(onClick = {
                         if (allLiked) store.removeAll(PlaylistStore.LIKED, ids) else store.addAll(PlaylistStore.LIKED, ids)
