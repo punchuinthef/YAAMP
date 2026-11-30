@@ -15,7 +15,7 @@ import com.punchuinthef.yaamp.artwork.Artwork
 
 @Composable
 fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
-                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier) {
+                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit) {
     val playlists by store.playlists.collectAsState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
@@ -24,7 +24,11 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
     val playlist = playlists.firstOrNull { it.id == selected }
     val index = remember(tracks) { tracks.associateBy { it.id } }
     val songs = remember(playlist, index) { playlist?.tracks?.mapNotNull { index[it] }.orEmpty() }
-    BackHandler(playlist != null) { selected = null }
+    var selecting by rememberSaveable(selected) { mutableStateOf(false) }
+    var chosen by rememberSaveable(selected) { mutableStateOf(arrayListOf<Long>()) }
+    var actions by remember { mutableStateOf(false) }
+    fun cancel() { selecting = false; chosen = arrayListOf() }
+    BackHandler(playlist != null) { if (selecting) cancel() else selected = null }
     Column(modifier) {
         if (playlist == null) {
             TextButton(onClick = { name = ""; naming = true }) { Text("New playlist") }
@@ -38,7 +42,7 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { selected = null }) { Text("Back") }
+                TextButton(onClick = { if (selecting) cancel() else selected = null }) { Text("Back") }
                 if (playlist.id != PlaylistStore.LIKED) {
                     TextButton(onClick = { name = playlist.name; naming = true }) { Text("Rename") }
                     TextButton(onClick = { deleting = true }) { Text("Delete") }
@@ -47,14 +51,17 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
             Text(playlist.name, style = MaterialTheme.typography.titleLarge)
             Text("${songs.size} tracks")
             if (songs.size != playlist.tracks.size) Text("Some saved tracks are unavailable.")
+            if (selecting) SelectionBar(chosen.size, chosen.size == songs.size,
+                { chosen = if (chosen.size == songs.size) arrayListOf() else ArrayList(songs.map { it.id }) },
+                { cancel() }, { actions = true })
+            if (actions && chosen.isNotEmpty()) TrackActionDialog(songs.filter { it.id in chosen }, store, canPlay, onQueue,
+                onClose = { actions = false; cancel() }, removeFrom = playlist.id)
             LazyColumn {
                 items(songs, key = { it.id }) { track ->
-                    ListItem(modifier = Modifier.clickable(enabled = canPlay) { onPlay(songs, track) },
-                        leadingContent = { Artwork(track.uri) },
-                        headlineContent = { Text(track.title) },
-                        supportingContent = { Text(track.artist) },
-                        trailingContent = { TextButton(onClick = { store.remove(playlist.id, track.id) }) { Text("Remove") } })
-                    HorizontalDivider()
+                    ActionTrackRow(track, store, canPlay, selecting, track.id in chosen,
+                        { chosen = ArrayList(if (track.id in chosen) chosen.filterNot { it == track.id } else chosen + track.id) },
+                        { selecting = true; chosen = arrayListOf(track.id) },
+                        { onPlay(songs, track) }, onQueue, playlist.id)
                 }
             }
         }
