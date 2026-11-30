@@ -28,7 +28,7 @@ fun ActionTrackRow(track: Track, store: PlaylistStore, canPlay: Boolean,
     removeFrom: String? = null, onAlbum: (() -> Unit)? = null, onArtist: (() -> Unit)? = null) {
     var menu by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().combinedClickable(onClick = {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().combinedClickable(interactionSource = null, indication = null, onClick = {
         if (selecting) onToggle() else if (canPlay) onPlay()
     }, onLongClick = { if (selecting) onToggle() else onSelect() }).padding(vertical = 6.dp)) {
         Box {
