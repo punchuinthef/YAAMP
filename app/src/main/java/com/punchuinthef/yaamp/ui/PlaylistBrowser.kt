@@ -1,6 +1,11 @@
 package com.punchuinthef.yaamp.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +29,34 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
     val playlist = playlists.firstOrNull { it.id == selected }
     val index = remember(tracks) { tracks.associateBy { it.id } }
     val songs = remember(playlist, index) { playlist?.tracks?.mapNotNull { index[it] }.orEmpty() }
+    val context = LocalContext.current.applicationContext
+    val coroutine = rememberCoroutineScope()
+    var notice by rememberSaveable { mutableStateOf<String?>(null) }
+    var imported by remember { mutableStateOf<ImportedPlaylist?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var reorder by rememberSaveable(selected) { mutableStateOf(false) }
+    var exportId by rememberSaveable { mutableStateOf<String?>(null) }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) coroutine.launch {
+            busy = true
+            try { imported = PlaylistFiles.importFile(context, uri, tracks) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notice = "Unable to import playlist." }
+            finally { busy = false }
+        }
+    }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
+        val p = playlists.firstOrNull { it.id == exportId }
+        if (uri != null && p != null) coroutine.launch {
+            busy = true
+            try {
+                PlaylistFiles.export(context, uri, p.tracks.mapNotNull { index[it] })
+                notice = "Exported ${p.tracks.count { it in index }} tracks. Unavailable tracks were skipped."
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notice = "Unable to export playlist." }
+            finally { busy = false }
+        }
+    }
     var selecting by rememberSaveable(selected) { mutableStateOf(false) }
     var chosen by rememberSaveable(selected) { mutableStateOf(arrayListOf<Long>()) }
     var actions by remember { mutableStateOf(false) }
@@ -31,7 +64,10 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
     BackHandler(playlist != null) { if (selecting) cancel() else selected = null }
     Column(modifier) {
         if (playlist == null) {
-            TextButton(onClick = { name = ""; naming = true }) { Text("New playlist") }
+            Row {
+                TextButton(onClick = { name = ""; naming = true }) { Text("New playlist") }
+                TextButton(enabled = !busy, onClick = { importer.launch(arrayOf("*/*")) }) { Text("Import M3U") }
+            }
             LazyColumn {
                 items(playlists, key = { it.id }) { p ->
                     ListItem(modifier = Modifier.clickable { selected = p.id },
@@ -50,6 +86,13 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
             }
             Text(playlist.name, style = MaterialTheme.typography.titleLarge)
             Text("${songs.size} tracks")
+            Row {
+                TextButton(enabled = !busy, onClick = {
+                    exportId = playlist.id
+                    exporter.launch(playlist.name.replace('/', '_') + ".m3u8")
+                }) { Text("Export M3U8") }
+                TextButton(onClick = { cancel(); reorder = !reorder }) { Text(if (reorder) "Done" else "Reorder") }
+            }
             if (songs.size != playlist.tracks.size) Text("Some saved tracks are unavailable.")
             if (selecting) SelectionBar(chosen.size, chosen.size == songs.size,
                 { chosen = if (chosen.size == songs.size) arrayListOf() else ArrayList(songs.map { it.id }) },
@@ -58,13 +101,38 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
                 onClose = { actions = false; cancel() }, removeFrom = playlist.id)
             LazyColumn {
                 items(songs, key = { it.id }) { track ->
-                    ActionTrackRow(track, store, canPlay, selecting, track.id in chosen,
+                    if (reorder) {
+                        val position = playlist.tracks.indexOf(track.id)
+                        ListItem(headlineContent = { Text(track.title) },
+                            supportingContent = { Text(track.artist) },
+                            trailingContent = {
+                                Row {
+                                    TextButton(enabled = position > 0, onClick = { store.move(playlist.id, track.id, -1) }) { Text("↑") }
+                                    TextButton(enabled = position < playlist.tracks.lastIndex, onClick = { store.move(playlist.id, track.id, 1) }) { Text("↓") }
+                                }
+                            })
+                        HorizontalDivider()
+                    } else ActionTrackRow(track, store, canPlay, selecting, track.id in chosen,
                         { chosen = ArrayList(if (track.id in chosen) chosen.filterNot { it == track.id } else chosen + track.id) },
                         { selecting = true; chosen = arrayListOf(track.id) },
                         { onPlay(songs, track) }, onQueue, playlist.id)
                 }
             }
         }
+    }
+    if (busy) LinearProgressIndicator()
+    imported?.let { result ->
+        AlertDialog(onDismissRequest = { imported = null },
+            title = { Text("Import ${result.name}?") },
+            text = { Text("${result.ids.size} matched • ${result.missing} unmatched • ${result.duplicates} duplicates skipped") },
+            confirmButton = { TextButton(enabled = result.ids.isNotEmpty(), onClick = {
+                store.create(result.name, result.ids); imported = null
+            }) { Text("Import") } },
+            dismissButton = { TextButton(onClick = { imported = null }) { Text("Cancel") } })
+    }
+    notice?.let { message ->
+        AlertDialog(onDismissRequest = { notice = null }, title = { Text("Playlist files") },
+            text = { Text(message) }, confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } })
     }
     if (naming) AlertDialog(onDismissRequest = { naming = false },
         title = { Text(if (playlist == null) "New playlist" else "Rename playlist") },
