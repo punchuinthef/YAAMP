@@ -252,7 +252,14 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             }
         }
         Spacer(Modifier.height(20.dp))
-        LyricsSection(artworkUri)
+        LyricsSection(artworkUri, snapshot.title.orEmpty(), snapshot.artist.orEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                PlaybackIcon(R.drawable.ic_skip_back, "Previous", { controller.seekToPrevious() })
+                PlaybackIcon(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play,
+                    if (snapshot.playing) "Pause" else "Play", togglePlay)
+                PlaybackIcon(R.drawable.ic_skip_forward, "Next", { controller.seekToNextMediaItem() }, enabled = snapshot.next)
+            }
+        }
         Spacer(Modifier.height(16.dp))
     }
 }
