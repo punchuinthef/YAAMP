@@ -31,6 +31,7 @@ private sealed interface LyricsPreview {
 fun LyricsSection(uri: Uri?) {
     val context = LocalContext.current.applicationContext
     var directory by remember { mutableStateOf(LyricsDirectoryStore.read(context)) }
+    var declined by remember { mutableStateOf(LyricsDirectoryStore.setupDeclined(context)) }
     var pickerError by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { selected ->
         if (selected != null) {
@@ -93,9 +94,18 @@ fun LyricsSection(uri: Uri?) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Lyrics isn't setup!", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                    Text("Would you like to set it up now?", textAlign = TextAlign.Center)
-                    Button(onClick = { picker.launch(null) }) { Text("Set up lyrics") }
+                    if (declined) {
+                        Text("Lyrics not set up!", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                        Text("Head to Settings to set up Lyrics!", textAlign = TextAlign.Center)
+                    } else {
+                        Text("Lyrics aren't set up!", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                        Text("Would you like to set them up now?", textAlign = TextAlign.Center)
+                        Button(onClick = { picker.launch(null) }) { Text("Setup Lyrics") }
+                        TextButton(onClick = {
+                            LyricsDirectoryStore.declineSetup(context)
+                            declined = true
+                        }) { Text("Not now") }
+                    }
                     if (pickerError) Text("Unable to retain folder access. Please try another directory.", textAlign = TextAlign.Center)
                 }
             } else when (val state = result) {
