@@ -20,7 +20,13 @@ import androidx.compose.ui.unit.dp
 import com.punchuinthef.yaamp.artwork.ArtworkLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
+import android.content.Context
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 
 private sealed interface LyricsPreview {
     object Loading : LyricsPreview
@@ -65,29 +71,35 @@ fun LyricsSection(uri: Uri?) {
             }
         }
     }
-    val result by produceState<LyricsPreview>(LyricsPreview.Loading, uri) {
-        value = LyricsPreview.Loading
-        value = withContext(Dispatchers.IO) {
-            if (uri == null) LyricsPreview.Unavailable else try {
-                val path = context.contentResolver.query(uri, arrayOf(MediaStore.Audio.Media.DATA), null, null, null)
-                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
-                val audio = path?.let(::File)
-                val folder = audio?.parentFile
-                if (audio == null || folder == null) LyricsPreview.Unavailable else {
-                    val files = folder.listFiles()
-                    if (files == null) LyricsPreview.Unavailable else {
-                        val lrc = files.firstOrNull { it.extension.equals("lrc", true) && it.nameWithoutExtension.equals(audio.nameWithoutExtension, true) }
-                        if (lrc == null) LyricsPreview.Missing
-                        else if (lrc.length() > 1024 * 1024) LyricsPreview.Unavailable
-                        else {
-                            val lines = lrc.readLines().map { it.replace(Regex("^([\\[]\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?\\])+"), "").trim() }
-                                .filter { it.isNotBlank() && !it.startsWith("[") }
-                            if (lines.isEmpty()) LyricsPreview.Unavailable else LyricsPreview.Found(lines)
-                        }
-                    }
-                }
-            } catch (_: Exception) { LyricsPreview.Unavailable }
+    var scanFailed by remember(directory, accessible) { mutableStateOf(false) }
+    val index by produceState<Map<String, List<Uri>>?>(null, directory, accessible) {
+        value = null
+        if (directory != null && accessible == true) {
+            try {
+                value = withContext(Dispatchers.IO) { buildLyricsIndex(context, directory) }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { scanFailed = true }
         }
+    }
+    val result by produceState<LyricsPreview>(LyricsPreview.Loading, uri, index, directory) {
+        value = LyricsPreview.Loading
+        val files = index
+        if (uri != null && files != null) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                    val matches = name?.let { files[lyricsKey(it)] }
+                    when {
+                        name == null -> LyricsPreview.Unavailable
+                        matches.isNullOrEmpty() -> LyricsPreview.Missing
+                        matches.size != 1 -> LyricsPreview.Unavailable
+                        else -> readLyricsPreview(context, matches.single())
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { LyricsPreview.Unavailable }
+            }
+        } else if (uri == null) value = LyricsPreview.Unavailable
     }
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = tint,
         contentColor = if (tint == fallback) MaterialTheme.colorScheme.onSurfaceVariant else Color.White) {
@@ -119,6 +131,8 @@ fun LyricsSection(uri: Uri?) {
                     Text("Uh oh! Your lyrics folder is no longer accessible!", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                     Text("It may have been moved or deleted. Head to Settings to set up Lyrics again!", textAlign = TextAlign.Center)
                 }
+            } else if (index == null) {
+                Text(if (scanFailed) "Unable to scan lyrics folder." else "Scanning lyrics folder…")
             } else when (val state = result) {
                 LyricsPreview.Loading -> Text("Checking for lyrics…")
                 LyricsPreview.Missing -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
@@ -131,4 +145,56 @@ fun LyricsSection(uri: Uri?) {
             }
         }
     }
+}
+
+private fun lyricsKey(name: String): String = name.substringBeforeLast('.').lowercase(Locale.ROOT)
+
+private suspend fun buildLyricsIndex(context: Context, tree: Uri): Map<String, List<Uri>> {
+    val resolver = context.contentResolver
+    val found = mutableMapOf<String, MutableList<Uri>>()
+    val pending = ArrayDeque<String>()
+    val visited = mutableSetOf<String>()
+    pending.add(DocumentsContract.getTreeDocumentId(tree))
+    while (pending.isNotEmpty()) {
+        coroutineContext.ensureActive()
+        val parent = pending.removeFirst()
+        if (!visited.add(parent)) continue
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
+        resolver.query(children, arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        ), null, null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                coroutineContext.ensureActive()
+                val id = cursor.getString(0) ?: continue
+                val name = cursor.getString(1) ?: continue
+                if (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) pending.add(id)
+                else if (name.endsWith(".lrc", ignoreCase = true)) {
+                    found.getOrPut(lyricsKey(name)) { mutableListOf() }
+                        .add(DocumentsContract.buildDocumentUriUsingTree(tree, id))
+                }
+            }
+        } ?: throw java.io.IOException("Unable to list lyrics folder")
+    }
+    return found
+}
+
+private fun readLyricsPreview(context: Context, uri: Uri): LyricsPreview {
+    val stream = context.contentResolver.openInputStream(uri) ?: return LyricsPreview.Unavailable
+    val bytes = stream.use {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = it.read(buffer)
+            if (count < 0) break
+            if (output.size() + count > 1024 * 1024) return LyricsPreview.Unavailable
+            output.write(buffer, 0, count)
+        }
+        output.toByteArray()
+    }
+    val lines = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF").lineSequence()
+        .map { it.replace(Regex("""^(\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\])+"""), "").trim() }
+        .filter { it.isNotBlank() && !it.startsWith("[") }.toList()
+    return if (lines.isEmpty()) LyricsPreview.Unavailable else LyricsPreview.Found(lines)
 }
