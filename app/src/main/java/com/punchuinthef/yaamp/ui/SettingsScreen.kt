@@ -90,6 +90,13 @@ internal object LyricsDirectoryStore {
     private const val PREFS = "yaamp_lyrics"
     private const val KEY = "directory_uri"
 
+    fun setupDeclined(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("setup_declined", false)
+
+    fun declineSetup(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("setup_declined", true).apply()
+    }
+
     fun read(context: Context): Uri? {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return null
         val uri = Uri.parse(raw)
