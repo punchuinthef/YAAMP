@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.punchuinthef.yaamp.ui.LyricsDirectoryStore
+import com.punchuinthef.yaamp.ui.rememberLyricsConfiguration
+import com.punchuinthef.yaamp.ui.rememberLyricsAccess
 import android.provider.MediaStore
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,13 +32,14 @@ private sealed interface LyricsPreview {
 @Composable
 fun LyricsSection(uri: Uri?) {
     val context = LocalContext.current.applicationContext
-    var directory by remember { mutableStateOf(LyricsDirectoryStore.read(context)) }
-    var declined by remember { mutableStateOf(LyricsDirectoryStore.setupDeclined(context)) }
+    val config = rememberLyricsConfiguration(context)
+    val directory = config.uri
+    val declined = config.declined
+    val accessible = rememberLyricsAccess(context, directory)
     var pickerError by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { selected ->
         if (selected != null) {
             if (LyricsDirectoryStore.save(context, selected)) {
-                directory = selected
                 pickerError = false
             } else pickerError = true
         }
@@ -103,17 +106,25 @@ fun LyricsSection(uri: Uri?) {
                         Button(onClick = { picker.launch(null) }) { Text("Setup Lyrics") }
                         TextButton(onClick = {
                             LyricsDirectoryStore.declineSetup(context)
-                            declined = true
                         }) { Text("Not now") }
                     }
                     if (pickerError) Text("Unable to retain folder access. Please try another directory.", textAlign = TextAlign.Center)
+                }
+            } else if (accessible == null) {
+                Text("Checking lyrics folder…")
+            } else if (accessible == false) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Uh oh! Your lyrics folder is no longer accessible!", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    Text("It may have been moved or deleted. Head to Settings to set up Lyrics again!", textAlign = TextAlign.Center)
                 }
             } else when (val state = result) {
                 LyricsPreview.Loading -> Text("Checking for lyrics…")
                 LyricsPreview.Missing -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Uh oh! No lyrics file detected!", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                    Text("Guess you're singing this one from memory.", textAlign = TextAlign.Center)
+                    Text("Guess you're memorising this one.", textAlign = TextAlign.Center)
                 }
                 LyricsPreview.Unavailable -> Text("Unable to access lyrics. Android may require folder access.")
                 is LyricsPreview.Found -> state.lines.forEach { Text(it, style = MaterialTheme.typography.titleMedium) }
