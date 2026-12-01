@@ -32,6 +32,8 @@ private sealed interface LyricsPreview {
     object Loading : LyricsPreview
     object Missing : LyricsPreview
     object Unavailable : LyricsPreview
+    object Ambiguous : LyricsPreview
+    object TooLarge : LyricsPreview
     data class Found(val lines: List<String>) : LyricsPreview
 }
 
@@ -71,8 +73,9 @@ fun LyricsSection(uri: Uri?) {
             }
         }
     }
-    var scanFailed by remember(directory, accessible) { mutableStateOf(false) }
-    val index by produceState<Map<String, List<Uri>>?>(null, directory, accessible) {
+    var refreshVersion by remember { mutableStateOf(0) }
+    var scanFailed by remember(directory, accessible, refreshVersion) { mutableStateOf(false) }
+    val index by produceState<Map<String, List<Uri>>?>(null, directory, accessible, refreshVersion) {
         value = null
         if (directory != null && accessible == true) {
             try {
@@ -93,7 +96,7 @@ fun LyricsSection(uri: Uri?) {
                     when {
                         name == null -> LyricsPreview.Unavailable
                         matches.isNullOrEmpty() -> LyricsPreview.Missing
-                        matches.size != 1 -> LyricsPreview.Unavailable
+                        matches.size != 1 -> LyricsPreview.Ambiguous
                         else -> readLyricsPreview(context, matches.single())
                     }
                 } catch (e: CancellationException) { throw e }
@@ -104,7 +107,12 @@ fun LyricsSection(uri: Uri?) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = tint,
         contentColor = if (tint == fallback) MaterialTheme.colorScheme.onSurfaceVariant else Color.White) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Lyrics", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Lyrics", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (directory != null && accessible == true) {
+                    TextButton(onClick = { refreshVersion++ }) { Text("Refresh lyrics") }
+                }
+            }
             if (directory == null) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -140,7 +148,9 @@ fun LyricsSection(uri: Uri?) {
                     Text("Uh oh! No lyrics file detected!", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                     Text("Guess you're memorising this one.", textAlign = TextAlign.Center)
                 }
-                LyricsPreview.Unavailable -> Text("Unable to access lyrics. Android may require folder access.")
+                LyricsPreview.Unavailable -> Text("Unable to read lyrics. Check that the file is accessible and try refreshing.")
+                LyricsPreview.Ambiguous -> Text("Multiple matching lyrics files found. Check for duplicate filenames and refresh lyrics.")
+                LyricsPreview.TooLarge -> Text("Lyrics file is too large to display.")
                 is LyricsPreview.Found -> state.lines.forEach { Text(it, style = MaterialTheme.typography.titleMedium) }
             }
         }
@@ -188,7 +198,7 @@ private fun readLyricsPreview(context: Context, uri: Uri): LyricsPreview {
         while (true) {
             val count = it.read(buffer)
             if (count < 0) break
-            if (output.size() + count > 1024 * 1024) return LyricsPreview.Unavailable
+            if (output.size() + count > 1024 * 1024) return LyricsPreview.TooLarge
             output.write(buffer, 0, count)
         }
         output.toByteArray()
@@ -196,5 +206,5 @@ private fun readLyricsPreview(context: Context, uri: Uri): LyricsPreview {
     val lines = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF").lineSequence()
         .map { it.replace(Regex("""^(\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\])+"""), "").trim() }
         .filter { it.isNotBlank() && !it.startsWith("[") }.toList()
-    return if (lines.isEmpty()) LyricsPreview.Unavailable else LyricsPreview.Found(lines)
+    return if (lines.isEmpty()) LyricsPreview.Missing else LyricsPreview.Found(lines)
 }
