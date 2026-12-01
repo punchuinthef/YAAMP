@@ -1,6 +1,14 @@
 package com.punchuinthef.yaamp.playback
 
 import android.net.Uri
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.punchuinthef.yaamp.R
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.punchuinthef.yaamp.ui.LyricsDirectoryStore
@@ -38,7 +46,9 @@ private sealed interface LyricsPreview {
 }
 
 @Composable
-fun LyricsSection(uri: Uri?) {
+fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", playbackControls: @Composable () -> Unit = {}) {
+    var fullLyrics by rememberSaveable { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current.applicationContext
     val config = rememberLyricsConfiguration(context)
     val directory = config.uri
@@ -104,12 +114,14 @@ fun LyricsSection(uri: Uri?) {
             }
         } else if (uri == null) value = LyricsPreview.Unavailable
     }
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = tint,
+    val found = result as? LyricsPreview.Found
+    val canOpen = directory != null && accessible == true && index != null && found != null
+    Surface(onClick = { fullLyrics = true }, enabled = canOpen, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = tint,
         contentColor = if (tint == fallback) MaterialTheme.colorScheme.onSurfaceVariant else Color.White) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Lyrics", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (directory != null && accessible == true) {
+                Text(if (canOpen) "Lyrics preview" else "Lyrics", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (directory != null && accessible == true && !canOpen) {
                     TextButton(onClick = { refreshVersion++ }) { Text("Refresh lyrics") }
                 }
             }
@@ -151,7 +163,59 @@ fun LyricsSection(uri: Uri?) {
                 LyricsPreview.Unavailable -> Text("Unable to read lyrics. Check that the file is accessible and try refreshing.")
                 LyricsPreview.Ambiguous -> Text("Multiple matching lyrics files found. Check for duplicate filenames and refresh lyrics.")
                 LyricsPreview.TooLarge -> Text("Lyrics file is too large to display.")
-                is LyricsPreview.Found -> state.lines.forEach { Text(it, style = MaterialTheme.typography.titleMedium) }
+                is LyricsPreview.Found -> Column(Modifier.heightIn(max = 156.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.lines.take(3).forEachIndexed { i, line ->
+                        Text(line, style = MaterialTheme.typography.titleMedium,
+                            color = LocalContentColor.current.copy(alpha = listOf(1f, 0.72f, 0.42f)[i]),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+    if (fullLyrics) {
+        Dialog(onDismissRequest = { fullLyrics = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = tint,
+                contentColor = if (tint == fallback) MaterialTheme.colorScheme.onSurfaceVariant else Color.White) {
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { fullLyrics = false }) {
+                            Icon(painterResource(R.drawable.ic_chevron_down), contentDescription = "Close lyrics")
+                        }
+                        Text("Lyrics", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                        Box {
+                            TextButton(onClick = { menuOpen = true }) { Text("⋮", color = LocalContentColor.current) }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(text = { Text("Refresh lyrics") }, onClick = {
+                                    menuOpen = false
+                                    refreshVersion++
+                                })
+                            }
+                        }
+                    }
+                    Text(trackTitle, style = MaterialTheme.typography.headlineSmall)
+                    Text(artist, style = MaterialTheme.typography.bodyMedium)
+                    key(uri) {
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (canOpen && found != null) items(found.lines) { line ->
+                                Text(line, style = MaterialTheme.typography.headlineSmall)
+                            } else item {
+                                Text(when {
+                                    directory == null -> "Lyrics not set up!"
+                                    accessible == false -> "Uh oh! Your lyrics folder is no longer accessible!"
+                                    index == null || result == LyricsPreview.Loading -> if (scanFailed) "Unable to scan lyrics folder." else "Checking for lyrics…"
+                                    result == LyricsPreview.Missing -> "Uh oh! No lyrics file detected!"
+                                    result == LyricsPreview.Ambiguous -> "Multiple matching lyrics files found."
+                                    result == LyricsPreview.TooLarge -> "Lyrics file is too large to display."
+                                    else -> "Unable to read lyrics."
+                                })
+                            }
+                        }
+                    }
+                    playbackControls()
+                }
             }
         }
     }
