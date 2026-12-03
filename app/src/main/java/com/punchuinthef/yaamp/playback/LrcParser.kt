@@ -43,16 +43,6 @@ internal object LrcParser {
     }
 }
 
-internal fun LrcDocument.activeLineIndex(positionMs: Long): Int {
-    var low = 0
-    var high = lines.indexOfFirst { it.timeMs == null }.let { if (it < 0) lines.size else it } - 1
-    var active = -1
-    while (low <= high) {
-        val mid = low + (high - low) / 2
-        if (lines[mid].timeMs!! <= positionMs) {
-            active = mid
-            low = mid + 1
-        } else high = mid - 1
-    }
-    return if (active >= 0 && lines[active].text.isNotBlank()) active else -1
-}
+internal fun staticLyricsLines(source: String, plainText: Boolean): List<String> =
+    if (plainText) source.removePrefix("\uFEFF").lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList()
+    else LrcParser.parse(source).lines.map { it.text }.filter { it.isNotBlank() }
