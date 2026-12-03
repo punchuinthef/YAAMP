@@ -42,7 +42,9 @@ private sealed interface LyricsPreview {
     object Unavailable : LyricsPreview
     object Ambiguous : LyricsPreview
     object TooLarge : LyricsPreview
-    data class Found(val lines: List<String>) : LyricsPreview
+    data class Found(val document: LrcDocument) : LyricsPreview {
+        val lines: List<String> = document.lines.map { it.text }.filter { it.isNotBlank() }
+    }
 }
 
 @Composable
@@ -267,8 +269,7 @@ private fun readLyricsPreview(context: Context, uri: Uri): LyricsPreview {
         }
         output.toByteArray()
     }
-    val lines = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF").lineSequence()
-        .map { it.replace(Regex("""^(\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\])+"""), "").trim() }
-        .filter { it.isNotBlank() && !it.startsWith("[") }.toList()
-    return if (lines.isEmpty()) LyricsPreview.Missing else LyricsPreview.Found(lines)
+    val document = LrcParser.parse(bytes.toString(Charsets.UTF_8))
+    return if (document.lines.none { it.text.isNotBlank() }) LyricsPreview.Missing
+    else LyricsPreview.Found(document)
 }
