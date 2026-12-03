@@ -1,0 +1,46 @@
+package com.punchuinthef.yaamp.playback
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class LrcParserTest {
+    @Test fun precision() {
+        val doc = LrcParser.parse("[00:05.20]One\n[00:09.45]Two\n[00:14.120]Three\n[01:02]Four\n[01:03.4]Five")
+        assertEquals(listOf(5200L, 9450L, 14120L, 62000L, 63400L), doc.lines.map { it.timeMs })
+    }
+
+    @Test fun multipleTimestampsAndSorting() {
+        val doc = LrcParser.parse("[00:20.00][00:02.00]Repeat\n[00:10.00]Middle")
+        assertEquals(listOf(2000L, 10000L, 20000L), doc.lines.map { it.timeMs })
+        assertEquals(listOf("Repeat", "Middle", "Repeat"), doc.lines.map { it.text })
+    }
+
+    @Test fun metadataAndPositiveOffset() {
+        val doc = LrcParser.parse("[ar:Artist]\n[00:01.00]Line\n[offset:+250]")
+        assertEquals("Artist", doc.metadata["ar"])
+        assertEquals(1250L, doc.lines.single().timeMs)
+    }
+
+    @Test fun negativeOffsetClampsAtZero() {
+        val doc = LrcParser.parse("[offset:-500]\n[00:00.20]First\n[00:01.00]Second")
+        assertEquals(listOf(0L, 500L), doc.lines.map { it.timeMs })
+    }
+
+    @Test fun plainLyricsAndBom() {
+        val doc = LrcParser.parse("\uFEFFFirst\r\n\r\nSecond")
+        assertEquals(listOf(LrcLine(null, "First"), LrcLine(null, "Second")), doc.lines)
+    }
+
+    @Test fun malformedAndEmptyInput() {
+        assertEquals(emptyList<LrcLine>(), LrcParser.parse("").lines)
+        assertEquals(listOf(LrcLine(1000L, "Valid")), LrcParser.parse("[00:99.00]Invalid\n[00:01.00]Valid").lines)
+    }
+
+    @Test fun timestampedBlankLineIsRetained() {
+        assertEquals(listOf(LrcLine(1000L, "")), LrcParser.parse("[00:01.00]").lines)
+    }
+
+    @Test fun invalidOffsetIgnored() {
+        assertEquals(1000L, LrcParser.parse("[offset:nope]\n[00:01.00]Line").lines.single().timeMs)
+    }
+}
