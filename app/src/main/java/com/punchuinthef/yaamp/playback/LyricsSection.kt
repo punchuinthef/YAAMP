@@ -3,6 +3,8 @@ package com.punchuinthef.yaamp.playback
 import android.net.Uri
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.painterResource
@@ -42,13 +44,13 @@ private sealed interface LyricsPreview {
     object Unavailable : LyricsPreview
     object Ambiguous : LyricsPreview
     object TooLarge : LyricsPreview
-    data class Found(val document: LrcDocument) : LyricsPreview {
+    data class Found(val document: LrcDocument, val trackUri: Uri) : LyricsPreview {
         val lines: List<String> = document.lines.map { it.text }.filter { it.isNotBlank() }
     }
 }
 
 @Composable
-fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", playbackControls: @Composable () -> Unit = {}) {
+fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", positionMs: Long = 0L, playbackControls: @Composable () -> Unit = {}) {
     var fullLyrics by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current.applicationContext
@@ -109,14 +111,15 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", playb
                         name == null -> LyricsPreview.Unavailable
                         matches.isNullOrEmpty() -> LyricsPreview.Missing
                         matches.size != 1 -> LyricsPreview.Ambiguous
-                        else -> readLyricsPreview(context, matches.single())
+                        else -> readLyricsPreview(context, matches.single(), uri)
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { LyricsPreview.Unavailable }
             }
         } else if (uri == null) value = LyricsPreview.Unavailable
     }
-    val found = result as? LyricsPreview.Found
+    val found = (result as? LyricsPreview.Found)?.takeIf { it.trackUri == uri }
+    val activeIndex = found?.document?.activeLineIndex(positionMs) ?: -1
     val canOpen = directory != null && accessible == true && index != null && found != null
     Surface(onClick = { fullLyrics = true }, enabled = canOpen, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = tint,
         contentColor = if (tint == fallback) MaterialTheme.colorScheme.onSurfaceVariant else Color.White) {
@@ -165,7 +168,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", playb
                 LyricsPreview.Unavailable -> Text("Unable to read lyrics. Check that the file is accessible and try refreshing.")
                 LyricsPreview.Ambiguous -> Text("Multiple matching lyrics files found. Check for duplicate filenames and refresh lyrics.")
                 LyricsPreview.TooLarge -> Text("Lyrics file is too large to display.")
-                is LyricsPreview.Found -> Column(Modifier.heightIn(max = 156.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                is LyricsPreview.Found -> if (found == null) Text("Checking for lyrics…") else Column(Modifier.heightIn(max = 156.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.lines.take(3).forEachIndexed { i, line ->
                         Text(line, style = MaterialTheme.typography.titleMedium,
                             color = LocalContentColor.current.copy(alpha = listOf(1f, 0.72f, 0.42f)[i]),
@@ -201,8 +204,9 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", playb
                     key(uri) {
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            if (canOpen && found != null) items(found.lines) { line ->
-                                Text(line, style = MaterialTheme.typography.headlineSmall)
+                            if (canOpen && found != null) itemsIndexed(found.document.lines) { index, line ->
+                                if (line.text.isNotBlank()) Text(line.text, style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = if (index == activeIndex) FontWeight.Bold else FontWeight.Normal)
                             } else item {
                                 Text(when {
                                     directory == null -> "Lyrics not set up!"
@@ -256,7 +260,7 @@ private suspend fun buildLyricsIndex(context: Context, tree: Uri): Map<String, L
     return found
 }
 
-private fun readLyricsPreview(context: Context, uri: Uri): LyricsPreview {
+private fun readLyricsPreview(context: Context, uri: Uri, trackUri: Uri): LyricsPreview {
     val stream = context.contentResolver.openInputStream(uri) ?: return LyricsPreview.Unavailable
     val bytes = stream.use {
         val output = java.io.ByteArrayOutputStream()
@@ -271,5 +275,5 @@ private fun readLyricsPreview(context: Context, uri: Uri): LyricsPreview {
     }
     val document = LrcParser.parse(bytes.toString(Charsets.UTF_8))
     return if (document.lines.none { it.text.isNotBlank() }) LyricsPreview.Missing
-    else LyricsPreview.Found(document)
+    else LyricsPreview.Found(document, trackUri)
 }
