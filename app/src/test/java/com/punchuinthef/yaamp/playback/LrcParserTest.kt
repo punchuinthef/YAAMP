@@ -43,4 +43,24 @@ class LrcParserTest {
     @Test fun invalidOffsetIgnored() {
         assertEquals(1000L, LrcParser.parse("[offset:nope]\n[00:01.00]Line").lines.single().timeMs)
     }
+
+    @Test fun activeLineFollowsPositionAndSeeks() {
+        val doc = LrcParser.parse("[00:01.00]First\n[00:03.00]Second\n[00:05.00]\n[00:07.00]Third")
+        assertEquals(-1, doc.activeLineIndex(999))
+        assertEquals(0, doc.activeLineIndex(1000))
+        assertEquals(1, doc.activeLineIndex(4999))
+        assertEquals(-1, doc.activeLineIndex(5000))
+        assertEquals(3, doc.activeLineIndex(7000))
+        assertEquals(0, doc.activeLineIndex(1500))
+    }
+
+    @Test fun untimedLyricsHaveNoActiveLine() {
+        assertEquals(-1, LrcParser.parse("Plain text").activeLineIndex(10000))
+        assertEquals(-1, LrcParser.parse("").activeLineIndex(10000))
+    }
+
+    @Test fun equalTimestampsSelectLastLine() {
+        val doc = LrcParser.parse("[00:01.00]First\n[00:01.00]Second")
+        assertEquals(1, doc.activeLineIndex(1000))
+    }
 }
