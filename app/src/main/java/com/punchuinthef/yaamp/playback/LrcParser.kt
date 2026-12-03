@@ -42,3 +42,17 @@ internal object LrcParser {
         return LrcDocument(adjusted.sortedWith(compareBy { it.timeMs ?: Long.MAX_VALUE }), metadata.toMap())
     }
 }
+
+internal fun LrcDocument.activeLineIndex(positionMs: Long): Int {
+    var low = 0
+    var high = lines.indexOfFirst { it.timeMs == null }.let { if (it < 0) lines.size else it } - 1
+    var active = -1
+    while (low <= high) {
+        val mid = low + (high - low) / 2
+        if (lines[mid].timeMs!! <= positionMs) {
+            active = mid
+            low = mid + 1
+        } else high = mid - 1
+    }
+    return if (active >= 0 && lines[active].text.isNotBlank()) active else -1
+}
