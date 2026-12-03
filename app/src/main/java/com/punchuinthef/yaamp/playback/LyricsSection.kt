@@ -3,8 +3,6 @@ package com.punchuinthef.yaamp.playback
 import android.net.Uri
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.painterResource
@@ -44,13 +42,11 @@ private sealed interface LyricsPreview {
     object Unavailable : LyricsPreview
     object Ambiguous : LyricsPreview
     object TooLarge : LyricsPreview
-    data class Found(val document: LrcDocument, val trackUri: Uri) : LyricsPreview {
-        val lines: List<String> = document.lines.map { it.text }.filter { it.isNotBlank() }
-    }
+    data class Found(val lines: List<String>, val trackUri: Uri) : LyricsPreview
 }
 
 @Composable
-fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", positionMs: Long = 0L, playbackControls: @Composable () -> Unit = {}) {
+fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", playbackControls: @Composable () -> Unit = {}) {
     var fullLyrics by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current.applicationContext
@@ -119,7 +115,6 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
         } else if (uri == null) value = LyricsPreview.Unavailable
     }
     val found = (result as? LyricsPreview.Found)?.takeIf { it.trackUri == uri }
-    val activeIndex = found?.document?.activeLineIndex(positionMs) ?: -1
     val canOpen = directory != null && accessible == true && index != null && found != null
     Surface(onClick = { fullLyrics = true }, enabled = canOpen, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = tint,
         contentColor = if (tint == fallback) MaterialTheme.colorScheme.onSurfaceVariant else Color.White) {
@@ -163,7 +158,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                 LyricsPreview.Missing -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Uh oh! No lyrics file detected!", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                    Text("Guess you're memorising this one.", textAlign = TextAlign.Center)
+                    Text("Supported file types include LRC and TXT.", textAlign = TextAlign.Center)
                 }
                 LyricsPreview.Unavailable -> Text("Unable to read lyrics. Check that the file is accessible and try refreshing.")
                 LyricsPreview.Ambiguous -> Text("Multiple matching lyrics files found. Check for duplicate filenames and refresh lyrics.")
@@ -204,15 +199,14 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                     key(uri) {
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            if (canOpen && found != null) itemsIndexed(found.document.lines) { index, line ->
-                                if (line.text.isNotBlank()) Text(line.text, style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = if (index == activeIndex) FontWeight.Bold else FontWeight.Normal)
+                            if (canOpen && found != null) items(found.lines) { line ->
+                                Text(line, style = MaterialTheme.typography.headlineSmall)
                             } else item {
                                 Text(when {
                                     directory == null -> "Lyrics not set up!"
                                     accessible == false -> "Uh oh! Your lyrics folder is no longer accessible!"
                                     index == null || result == LyricsPreview.Loading -> if (scanFailed) "Unable to scan lyrics folder." else "Checking for lyrics…"
-                                    result == LyricsPreview.Missing -> "Uh oh! No lyrics file detected!"
+                                    result == LyricsPreview.Missing -> "Uh oh! No lyrics file detected!\nSupported file types include LRC and TXT."
                                     result == LyricsPreview.Ambiguous -> "Multiple matching lyrics files found."
                                     result == LyricsPreview.TooLarge -> "Lyrics file is too large to display."
                                     else -> "Unable to read lyrics."
@@ -250,7 +244,7 @@ private suspend fun buildLyricsIndex(context: Context, tree: Uri): Map<String, L
                 val id = cursor.getString(0) ?: continue
                 val name = cursor.getString(1) ?: continue
                 if (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) pending.add(id)
-                else if (name.endsWith(".lrc", ignoreCase = true)) {
+                else if ((name.endsWith(".lrc", ignoreCase = true) || name.endsWith(".txt", ignoreCase = true))) {
                     found.getOrPut(lyricsKey(name)) { mutableListOf() }
                         .add(DocumentsContract.buildDocumentUriUsingTree(tree, id))
                 }
@@ -273,7 +267,10 @@ private fun readLyricsPreview(context: Context, uri: Uri, trackUri: Uri): Lyrics
         }
         output.toByteArray()
     }
-    val document = LrcParser.parse(bytes.toString(Charsets.UTF_8))
-    return if (document.lines.none { it.text.isNotBlank() }) LyricsPreview.Missing
-    else LyricsPreview.Found(document, trackUri)
+    val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        ?: return LyricsPreview.Unavailable
+    val lines = staticLyricsLines(bytes.toString(Charsets.UTF_8), name.endsWith(".txt", ignoreCase = true))
+    return if (lines.isEmpty()) LyricsPreview.Missing
+    else LyricsPreview.Found(lines, trackUri)
 }
