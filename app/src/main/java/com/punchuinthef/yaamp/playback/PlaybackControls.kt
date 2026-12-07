@@ -113,10 +113,10 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
         controller.addListener(listener)
         onDispose { controller.removeListener(listener) }
     }
-    LaunchedEffect(controller) {
+    LaunchedEffect(controller, expanded, lyrics) {
         while (true) {
             if (!dragging) position = controller.currentPosition
-            kotlinx.coroutines.delay(500)
+            kotlinx.coroutines.delay(if (expanded || lyrics) 100 else 500)
         }
     }
     val snapshot = remember(controller, revision) {
@@ -252,7 +252,7 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             }
         }
         Spacer(Modifier.height(20.dp))
-        LyricsSection(artworkUri, snapshot.title.orEmpty(), snapshot.artist.orEmpty()) {
+        LyricsSection(artworkUri, snapshot.title.orEmpty(), snapshot.artist.orEmpty(), positionMs = position) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 PlaybackIcon(R.drawable.ic_skip_back, "Previous", { controller.seekToPrevious() })
                 PlaybackIcon(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play,
