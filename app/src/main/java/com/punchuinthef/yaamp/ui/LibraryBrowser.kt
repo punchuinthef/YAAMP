@@ -70,7 +70,31 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     var headerDrag by remember { mutableFloatStateOf(0f) }
     val threshold = with(LocalDensity.current) { 48.dp.toPx() }
     val headerState = rememberDraggableState { delta -> headerDrag += delta }
-    Column(modifier) {
+    val desktop = currentInterfaceMode() == InterfaceMode.DESKTOP
+    val sections = listOf(1 to "Artists", 2 to "Albums", 0 to "Songs", 3 to "Playlists", 4 to "Settings")
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+    fun navigate(index: Int) {
+        cancel()
+        coroutineScope.launch { if (desktop) pager.scrollToPage(tabOrder.indexOf(index)) else pager.animateScrollToPage(tabOrder.indexOf(index)) }
+    }
+    Row(modifier) {
+        if (desktop) {
+            Surface(Modifier.width(if (narrow) 104.dp else 184.dp).fillMaxHeight(), color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(Modifier.padding(8.dp)) {
+                    Text("Library", Modifier.padding(8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    sections.filter { it.first != 4 }.forEach { (index, name) ->
+                        NavigationDrawerItem(label = { Text(name, maxLines = 1) }, selected = tab == index,
+                            onClick = { if (!(tab == 3 && playlistEditing)) navigate(index) }, modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    NavigationDrawerItem(label = { Text("Settings", maxLines = 1) }, selected = tab == 4,
+                        onClick = { if (!(tab == 3 && playlistEditing)) navigate(4) })
+                }
+            }
+            VerticalDivider()
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+        if (!desktop) {
         Box(Modifier.fillMaxWidth().height(24.dp).draggable(
             state = headerState, orientation = Orientation.Horizontal,
             enabled = !selecting && !(tab == 3 && playlistEditing),
@@ -97,8 +121,9 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             }
         }
         HorizontalDivider()
+        }
         HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(),
-            userScrollEnabled = !selecting && artistId == null && albumId == null && !(tab == 3 && playlistDetail)) { page ->
+            userScrollEnabled = !desktop && !selecting && artistId == null && albumId == null && !(tab == 3 && playlistDetail)) { page ->
             val pageTab = tabOrder[page]
             pageStates.SaveableStateProvider(pageTab) {
             Column(Modifier.fillMaxSize()) pageContent@{
@@ -185,6 +210,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             }
             }
         }
+    }
     }
 }
 
