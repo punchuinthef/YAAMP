@@ -105,7 +105,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                                 ActionTrackRow(track, store, canPlay, selecting && item.id == albumId,
                                     item.id == albumId && track.id in chosen, { toggle(track.id) },
                                     { if (item.id == albumId) { selecting = true; chosen = arrayListOf(track.id) } },
-                                    { onPlay(item.tracks, track) }, onQueue, onAlbum = { openAlbum(it) }, onArtist = { openArtist(it) })
+                                    { onPlay(item.tracks, track) }, onQueue, onAlbum = { openAlbum(track) }, onArtist = { openArtist(track) })
                             }
                         }
                     }
