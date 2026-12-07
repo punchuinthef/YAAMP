@@ -102,12 +102,35 @@ private fun MusicScreen() {
             finally { loading = false }
         } else tracks = emptyList()
     }
+    var category by remember { mutableStateOf("Library") }
+    var selectedArtist by remember { mutableStateOf<String?>(null) }
+    var selectedAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val artists = remember(tracks) { tracks.groupBy { it.albumArtist }.toSortedMap(compareBy<String> { it.lowercase(Locale.ROOT) }.thenBy { it }) }
+    val albums = remember(tracks) { tracks.groupBy { it.albumArtist to it.album }.entries.sortedWith(compareBy({ it.key.second.lowercase(Locale.ROOT) }, { it.key.first.lowercase(Locale.ROOT) })) }
+    val visibleTracks = remember(tracks, selectedAlbum) {
+        val album = selectedAlbum
+        if (album == null) tracks else tracks.filter { it.albumArtist == album.first && it.album == album.second }
+            .sortedWith(compareBy<WatchTrack> { it.discNumber }.thenBy { it.trackNumber }.thenBy { it.title.lowercase(Locale.ROOT) })
+    }
     val pager = rememberPagerState(pageCount = { if (!granted) 1 else if (currentTitle.isEmpty()) 2 else 3 })
     val scope = rememberCoroutineScope()
     val libraryState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val trackState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     fun openPage(page: Int) { scope.launch { pager.scrollToPage(page) } }
-    BackHandler(pager.currentPage > 0) { openPage(pager.currentPage - 1) }
+    fun browse(next: String, artist: String? = null) {
+        category = next
+        selectedArtist = artist
+        scope.launch { libraryState.scrollToItem(0) }
+    }
+    fun openTracks(album: Pair<String, String>?) {
+        selectedAlbum = album
+        scope.launch { trackState.scrollToItem(0); pager.scrollToPage(1) }
+    }
+    BackHandler(pager.currentPage > 0 || category != "Library") {
+        if (pager.currentPage > 0) openPage(pager.currentPage - 1)
+        else if (selectedArtist != null) browse("Artists")
+        else browse("Library")
+    }
     Scaffold(positionIndicator = {
         when (pager.currentPage) {
             0 -> PositionIndicator(scalingLazyListState = libraryState)
@@ -125,7 +148,27 @@ private fun MusicScreen() {
                         item { Chip(label = { Text("Allow access") }, onClick = { launcher.launch(permission) }) }
                         item { Text("If denied permanently, enable access in system settings.", textAlign = TextAlign.Center) }
                     } else {
-                        item { Chip(label = { Text("All songs") }, secondaryLabel = { Text("${tracks.size} songs") }, onClick = { openPage(1) }) }
+                        if (category == "Library") {
+                            item { Chip(label = { Text("Artists") }, secondaryLabel = { Text("${artists.size} artists") }, onClick = { browse("Artists") }) }
+                            item { Chip(label = { Text("Albums") }, secondaryLabel = { Text("${albums.size} albums") }, onClick = { browse("Albums") }) }
+                            item { Chip(label = { Text("All songs") }, secondaryLabel = { Text("${tracks.size} songs") }, onClick = { openTracks(null) }) }
+                        } else {
+                            item { Text(selectedArtist ?: category, textAlign = TextAlign.Center) }
+                            item { Chip(label = { Text("Back") }, onClick = { if (selectedArtist != null) browse("Artists") else browse("Library") }) }
+                            if (category == "Artists" && selectedArtist == null) {
+                                val entries = artists.entries.toList()
+                                items(entries.size) { index ->
+                                    val entry = entries[index]
+                                    Chip(label = { Text(entry.key, maxLines = 2) }, secondaryLabel = { Text("${entry.value.size} songs") }, onClick = { browse("Albums", entry.key) })
+                                }
+                            } else {
+                                val entries = albums.filter { selectedArtist == null || it.key.first == selectedArtist }
+                                items(entries.size) { index ->
+                                    val entry = entries[index]
+                                    Chip(label = { Text(entry.key.second, maxLines = 2) }, secondaryLabel = { Text(entry.key.first, maxLines = 1) }, onClick = { openTracks(entry.key) })
+                                }
+                            }
+                        }
                         if (currentTitle.isNotEmpty()) item { Chip(label = { Text("Now playing") }, onClick = { openPage(2) }) }
                         item { Chip(label = { Text(if (loading) "Scanning…" else "Rescan") }, enabled = !loading, onClick = { refresh++ }) }
                         error?.let { message -> item { Text(message, textAlign = TextAlign.Center) } }
@@ -134,15 +177,15 @@ private fun MusicScreen() {
                 1 -> ScalingLazyColumn(state = trackState, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    item { Text("All songs", style = MaterialTheme.typography.title2) }
+                    item { Text(selectedAlbum?.second ?: "All songs", style = MaterialTheme.typography.title2, textAlign = TextAlign.Center) }
                     if (loading) item { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
-                    if (!loading && tracks.isEmpty()) item { Text("No music found on this watch.", textAlign = TextAlign.Center) }
-                    items(tracks.size) { index ->
-                        val track = tracks[index]
+                    if (!loading && visibleTracks.isEmpty()) item { Text("No music found on this watch.", textAlign = TextAlign.Center) }
+                    items(visibleTracks.size) { index ->
+                        val track = visibleTracks[index]
                         Column(Modifier.fillMaxWidth().clickable(enabled = controller != null) {
                             controller?.let { player ->
                                 playbackError = null
-                                val queue = tracks.map { song ->
+                                val queue = visibleTracks.map { song ->
                                     MediaItem.Builder().setUri(song.uri).setMediaId(song.uri.toString())
                                         .setMediaMetadata(MediaMetadata.Builder().setTitle(song.title)
                                             .setArtist(song.artist).setAlbumTitle(song.album).build()).build()
