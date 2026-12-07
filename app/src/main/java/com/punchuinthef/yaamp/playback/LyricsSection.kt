@@ -3,6 +3,7 @@ package com.punchuinthef.yaamp.playback
 import android.net.Uri
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.punchuinthef.yaamp.artwork.ArtworkLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -201,11 +203,45 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                     Text(trackTitle, style = MaterialTheme.typography.headlineSmall)
                     Text(artist, style = MaterialTheme.typography.bodyMedium)
                     key(uri) {
-                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            if (canOpen && found != null) itemsIndexed(found.document.lines) { index, line ->
-                                if (line.text.isNotBlank()) Text(line.text, style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = if (index == activeIndex) FontWeight.Bold else FontWeight.Normal)
+                        val document = found?.document
+                        val timed = remember(document) { document?.lines?.any { it.timeMs != null && it.text.isNotBlank() } == true }
+                        val visibleLines = remember(document) {
+                            document?.lines?.withIndex()?.filter { it.value.text.isNotBlank() }.orEmpty()
+                        }
+                        val target = remember(visibleLines, activeIndex) {
+                            visibleLines.indexOfFirst { it.index == activeIndex }
+                        }
+                        val listState = rememberLazyListState()
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                            val topPadding = if (timed) maxHeight * 0.30f else 24.dp
+                            val bottomPadding = if (timed) maxHeight * 0.70f else 24.dp
+                            LaunchedEffect(document, timed, target) {
+                                if (timed && target >= 0) {
+                                    listState.animateScrollToItem(target)
+                                }
+                            }
+                            LazyColumn(Modifier.fillMaxSize(), state = listState,
+                                contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (canOpen && found != null) itemsIndexed(visibleLines) { _, entry ->
+                                val index = entry.index
+                                val line = entry.value
+                                val alpha = when {
+                                    !timed || line.timeMs == null -> 1f
+                                    index == activeIndex -> 1f
+                                    activeIndex >= 0 && index < activeIndex -> 0.4f
+                                    activeIndex < 0 && line.timeMs <= positionMs -> 0.4f
+                                    else -> 0.6f
+                                }
+                                Text(line.text,
+                                    style = if (timed) MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 36.sp)
+                                        else MaterialTheme.typography.headlineSmall,
+                                    color = LocalContentColor.current.copy(alpha = LocalContentColor.current.alpha * alpha),
+                                    fontWeight = when {
+                                        !timed || line.timeMs == null -> FontWeight.Normal
+                                        index == activeIndex -> FontWeight.Bold
+                                        else -> FontWeight.Medium
+                                    })
                             } else item {
                                 Text(when {
                                     directory == null -> "Lyrics not set up!"
@@ -217,6 +253,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                                     else -> "Unable to read lyrics."
                                 })
                             }
+                        }
                         }
                     }
                     playbackControls()
