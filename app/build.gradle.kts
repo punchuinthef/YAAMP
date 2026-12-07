@@ -19,6 +19,19 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    flavorDimensions += "edition"
+    productFlavors {
+        create("mobile") {
+            dimension = "edition"
+            buildConfigField("boolean", "DESKTOP_EDITION", "false")
+        }
+        create("tablet") {
+            dimension = "edition"
+            applicationIdSuffix = ".tablet"
+            buildConfigField("boolean", "DESKTOP_EDITION", "true")
+        }
+    }
+
     buildTypes {
         release {
             optimization {
@@ -33,6 +46,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
