@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import com.punchuinthef.yaamp.playback.LyricsCache
+import com.punchuinthef.yaamp.library.MusicRepository
 import com.punchuinthef.yaamp.playback.buildLyricsIndex
 import android.content.Intent
 import android.net.Uri
@@ -39,9 +40,11 @@ import com.punchuinthef.yaamp.ui.theme.LocalAppearance
 import com.punchuinthef.yaamp.ui.theme.ThemeMode
 
 @Composable
-fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier, onRebuild: () -> Unit = onRescan) {
     val appearance = LocalAppearance.current
     val context = LocalContext.current
+    var musicRevision by remember { mutableStateOf(0) }
+    var confirmMusic by remember { mutableStateOf<String?>(null) }
     val config = rememberLyricsConfiguration(context)
     val lyricsDirectory = config.uri
     val accessible = rememberLyricsAccess(context, lyricsDirectory)
@@ -117,6 +120,30 @@ fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier) {
         Text("Library", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         TextButton(onClick = onRescan) { Text("Rescan music library") }
         Text("Discover new music on this device", style = MaterialTheme.typography.bodySmall)
+        Text("Music library database", style = MaterialTheme.typography.titleSmall)
+        val musicStats by produceState<Pair<Long, Long>?>(null, musicRevision) {
+            while (true) {
+                value = runCatching { MusicRepository.cacheStats(context.applicationContext) }.getOrNull()
+                delay(2000)
+            }
+        }
+        musicStats?.let { (count, bytes) ->
+            Text("Cached tracks: $count")
+            Text("Database size: ${android.text.format.Formatter.formatFileSize(context, bytes)}")
+        }
+        TextButton(onClick = { confirmMusic = "rebuild" }) { Text("Rebuild music database") }
+        TextButton(onClick = { confirmMusic = "clear" }) { Text("Clear music database") }
+        confirmMusic?.let { action ->
+            AlertDialog(onDismissRequest = { confirmMusic = null },
+                title = { Text(if (action == "clear") "Clear music database?" else "Rebuild music database?") },
+                text = { Text("Original music files, playlists and liked songs will not be deleted.") },
+                confirmButton = { TextButton(onClick = {
+                    confirmMusic = null
+                    if (action == "rebuild") onRebuild()
+                    else scope.launch { MusicRepository.clearCache(context.applicationContext); musicRevision++ }
+                }) { Text("Confirm") } },
+                dismissButton = { TextButton(onClick = { confirmMusic = null }) { Text("Cancel") } })
+        }
         HorizontalDivider()
         Text("Lyrics", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Text("Lyrics directory")
