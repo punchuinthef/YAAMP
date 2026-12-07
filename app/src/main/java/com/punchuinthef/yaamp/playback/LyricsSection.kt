@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.punchuinthef.yaamp.artwork.ArtworkLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.content.Context
 import android.provider.DocumentsContract
@@ -39,7 +40,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 
-private sealed interface LyricsPreview {
+internal sealed interface LyricsPreview {
     object Loading : LyricsPreview
     object Missing : LyricsPreview
     object Unavailable : LyricsPreview
@@ -88,15 +89,29 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
             }
         }
     }
-    var refreshVersion by remember { mutableStateOf(0) }
     val cache = remember(context) { LyricsCache.shared(context) }
+    val refreshVersion by cache.revision.collectAsState()
+    var scanning by remember(directory, refreshVersion) { mutableStateOf(false) }
+    val showLoading by produceState(false, uri, directory, refreshVersion) {
+        value = false
+        kotlinx.coroutines.delay(250)
+        value = true
+    }
+    val refreshScope = rememberCoroutineScope()
+    val requestRefresh: () -> Unit = { refreshScope.launch {
+        cache.clear()
+        cache.invalidate()
+    } }
     var scanFailed by remember(directory, accessible, refreshVersion) { mutableStateOf(false) }
     val index by produceState<Map<String, List<Uri>>?>(null, directory, accessible, refreshVersion) {
         value = null
         if (directory != null && accessible == true) {
             try {
                 value = withContext(Dispatchers.IO) {
-                    cache.index(directory, refreshVersion > 0) { buildLyricsIndex(context, directory) }
+                    cache.index(directory, false) {
+                        withContext(Dispatchers.Main) { scanning = true }
+                        try { buildLyricsIndex(context, directory) } finally { withContext(Dispatchers.Main) { scanning = false } }
+                    }
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { scanFailed = true }
@@ -131,7 +146,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (canOpen) "Lyrics preview" else "Lyrics", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (directory != null && accessible == true && !canOpen) {
-                    TextButton(onClick = { refreshVersion++ }) { Text("Refresh lyrics") }
+                    TextButton(onClick = { requestRefresh() }) { Text("Refresh lyrics") }
                 }
             }
             if (directory == null) {
@@ -152,7 +167,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                     if (pickerError) Text("Unable to retain folder access. Please try another directory.", textAlign = TextAlign.Center)
                 }
             } else if (accessible == null) {
-                Text("Checking lyrics folder…")
+                if (showLoading) Text("Checking lyrics folder…")
             } else if (accessible == false) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -161,9 +176,9 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                     Text("It may have been moved or deleted. Head to Settings to set up Lyrics again!", textAlign = TextAlign.Center)
                 }
             } else if (index == null) {
-                Text(if (scanFailed) "Unable to scan lyrics folder." else "Scanning lyrics folder…")
+                if (scanFailed || showLoading) Text(if (scanFailed) "Unable to scan lyrics folder." else if (scanning) "Scanning lyrics folder…" else "Loading lyrics…")
             } else when (val state = result) {
-                LyricsPreview.Loading -> Text("Checking for lyrics…")
+                LyricsPreview.Loading -> { if (showLoading) Text("Loading lyrics…") }
                 LyricsPreview.Missing -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Uh oh! No lyrics file detected!", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
@@ -172,7 +187,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                 LyricsPreview.Unavailable -> Text("Unable to read lyrics. Check that the file is accessible and try refreshing.")
                 LyricsPreview.Ambiguous -> Text("Multiple matching lyrics files found. Check for duplicate filenames and refresh lyrics.")
                 LyricsPreview.TooLarge -> Text("Lyrics file is too large to display.")
-                is LyricsPreview.Found -> if (found == null) Text("Checking for lyrics…") else Column(Modifier.heightIn(max = 156.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                is LyricsPreview.Found -> if (found == null) { if (showLoading) Text("Loading lyrics…") } else Column(Modifier.heightIn(max = 156.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.lines.take(3).forEachIndexed { i, line ->
                         Text(line, style = MaterialTheme.typography.titleMedium,
                             color = LocalContentColor.current.copy(alpha = listOf(1f, 0.72f, 0.42f)[i]),
@@ -198,7 +213,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(text = { Text("Refresh lyrics") }, onClick = {
                                     menuOpen = false
-                                    refreshVersion++
+                                    requestRefresh()
                                 })
                             }
                         }
@@ -249,7 +264,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                                 Text(when {
                                     directory == null -> "Lyrics not set up!"
                                     accessible == false -> "Uh oh! Your lyrics folder is no longer accessible!"
-                                    index == null || result == LyricsPreview.Loading -> if (scanFailed) "Unable to scan lyrics folder." else "Checking for lyrics…"
+                                    index == null || result == LyricsPreview.Loading -> if (scanFailed) "Unable to scan lyrics folder." else if (scanning) "Scanning lyrics folder…" else "Loading lyrics…"
                                     result == LyricsPreview.Missing -> "Uh oh! No lyrics file detected!\nSupported file types include LRC and TXT."
                                     result == LyricsPreview.Ambiguous -> "Multiple matching lyrics files found."
                                     result == LyricsPreview.TooLarge -> "Lyrics file is too large to display."
@@ -293,7 +308,7 @@ internal fun <T> findLyricsMatches(name: String, files: Map<String, List<T>>): L
         .flatMap { it.value }.takeIf { it.isNotEmpty() }
 }
 
-private suspend fun buildLyricsIndex(context: Context, tree: Uri): Map<String, List<Uri>> {
+internal suspend fun buildLyricsIndex(context: Context, tree: Uri): Map<String, List<Uri>> {
     val resolver = context.contentResolver
     val found = mutableMapOf<String, MutableList<Uri>>()
     val pending = ArrayDeque<String>()
@@ -350,7 +365,7 @@ private fun readLyricsPreview(context: Context, uri: Uri, trackUri: Uri): Lyrics
 
  
 // Disposable, app-private persistent cache. Original files are never modified.
-private class LyricsCache(context: Context) : android.database.sqlite.SQLiteOpenHelper(
+internal class LyricsCache(private val context: Context) : android.database.sqlite.SQLiteOpenHelper(
     context.applicationContext, "lyrics_cache.db", null, 1
 ) {
     companion object {
@@ -358,6 +373,30 @@ private class LyricsCache(context: Context) : android.database.sqlite.SQLiteOpen
         fun shared(context: Context): LyricsCache = instance ?: synchronized(this) {
             instance ?: LyricsCache(context).also { instance = it }
         }
+    }
+    private val lock = kotlinx.coroutines.sync.Mutex()
+    private val changes = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val revision: kotlinx.coroutines.flow.StateFlow<Int> = changes
+    fun invalidate() { changes.value = changes.value + 1 }
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        lock.lock()
+        try {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                db.delete("parsed", null, null)
+                db.delete("files", null, null)
+                db.delete("roots", null, null)
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+            db.execSQL("VACUUM")
+        } finally { lock.unlock() }
+    }
+    data class Stats(val files: Long, val parsed: Long, val bytes: Long)
+    fun stats(): Stats {
+        val db = readableDatabase
+        fun count(table: String) = db.rawQuery("SELECT COUNT(*) FROM " + table, null).use { it.moveToFirst(); it.getLong(0) }
+        return Stats(count("files"), count("parsed"), context.getDatabasePath("lyrics_cache.db").length())
     }
     override fun onCreate(db: android.database.sqlite.SQLiteDatabase) {
         db.execSQL("CREATE TABLE roots (root TEXT PRIMARY KEY)")
@@ -372,6 +411,8 @@ private class LyricsCache(context: Context) : android.database.sqlite.SQLiteOpen
     }
 
     suspend fun index(root: Uri, refresh: Boolean, scan: suspend () -> Map<String, List<Uri>>): Map<String, List<Uri>> {
+        lock.lock()
+        try {
         val key = root.toString()
         val db = writableDatabase
         if (!refresh && db.rawQuery("SELECT 1 FROM roots WHERE root=?", arrayOf(key)).use { it.moveToFirst() }) {
@@ -395,6 +436,7 @@ private class LyricsCache(context: Context) : android.database.sqlite.SQLiteOpen
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
         return result
+        } finally { lock.unlock() }
     }
 
     fun lyrics(root: Uri, file: Uri, track: Uri, load: () -> LyricsPreview): LyricsPreview {
