@@ -33,7 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onRescan: () -> Unit = {}) {
+fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onRescan: () -> Unit = {}, onRebuild: () -> Unit = onRescan) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { PlaylistStore(context) }
     val tabOrder = listOf(1, 2, 0, 3, 4)
@@ -103,7 +103,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             pageStates.SaveableStateProvider(pageTab) {
             Column(Modifier.fillMaxSize()) pageContent@{
         if (pageTab == 4) {
-            SettingsScreen(onRescan, Modifier.weight(1f))
+            SettingsScreen(onRescan, Modifier.weight(1f), onRebuild)
             return@pageContent
         }
         if (pageTab == 3) {
