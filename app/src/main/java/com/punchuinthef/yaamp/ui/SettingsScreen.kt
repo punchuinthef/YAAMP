@@ -21,6 +21,12 @@ import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
+import com.punchuinthef.yaamp.playback.LyricsCache
+import com.punchuinthef.yaamp.playback.buildLyricsIndex
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
@@ -40,10 +46,44 @@ fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier) {
     val lyricsDirectory = config.uri
     val accessible = rememberLyricsAccess(context, lyricsDirectory)
     var pickerError by rememberSaveable { mutableStateOf<String?>(null) }
+    val cache = remember(context) { LyricsCache.shared(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+    val revision by cache.revision.collectAsState()
+    var busy by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var cacheMessage by remember { mutableStateOf<String?>(null) }
+    val stats by produceState<LyricsCache.Stats?>(null, revision, busy) {
+        if (!busy) value = withContext(Dispatchers.IO) { runCatching { cache.stats() }.getOrNull() }
+    }
+    fun manageCache(refresh: Boolean) {
+        scope.launch {
+            busy = true
+            cacheMessage = null
+            try {
+                cache.clear()
+                if (refresh && lyricsDirectory != null) {
+                    withContext(Dispatchers.IO) {
+                        cache.index(lyricsDirectory, false) { buildLyricsIndex(context, lyricsDirectory) }
+                    }
+                }
+                cacheMessage = if (refresh) "Lyrics database refreshed." else "Lyrics database cleared."
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { cacheMessage = "Unable to manage lyrics database." }
+            finally { cache.invalidate(); busy = false }
+        }
+    }
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = { Text("Clear lyrics database?") },
+        text = { Text("Cached lyrics and the file index will be removed. Original LRC and TXT files will not be deleted.") },
+        confirmButton = { TextButton(onClick = { confirmClear = false; manageCache(false) }) { Text("Clear") } },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } }
+    )
     val lyricsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             if (LyricsDirectoryStore.save(context, uri)) {
                 pickerError = null
+                manageCache(false)
             } else pickerError = "Unable to retain folder access. Please choose another directory."
         }
     }
@@ -83,13 +123,29 @@ fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier) {
         Text(lyricsDirectory?.let { DocumentsContract.getTreeDocumentId(it) } ?: "Not configured", style = MaterialTheme.typography.bodySmall)
         if (lyricsDirectory != null && accessible == false) Text("Lyrics folder is no longer accessible.", color = MaterialTheme.colorScheme.error)
         pickerError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        TextButton(onClick = { lyricsPicker.launch(null) }) {
+        TextButton(enabled = !busy, onClick = { lyricsPicker.launch(null) }) {
             Text(if (lyricsDirectory == null) "Choose lyrics directory" else "Change lyrics directory")
         }
-        if (lyricsDirectory != null) TextButton(onClick = {
+        if (lyricsDirectory != null) TextButton(enabled = !busy, onClick = {
             LyricsDirectoryStore.remove(context)
             pickerError = null
+            manageCache(false)
         }) { Text("Remove lyrics directory") }
+        HorizontalDivider()
+        Text("Lyrics cache", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        stats?.let {
+            Text("Indexed files: ${it.files}")
+            Text("Cached lyrics: ${it.parsed}")
+            Text("Database size: ${android.text.format.Formatter.formatFileSize(context, it.bytes)}")
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        TextButton(enabled = !busy && lyricsDirectory != null && accessible == true, onClick = { manageCache(true) }) {
+            Text("Refresh lyrics database")
+        }
+        TextButton(enabled = !busy, onClick = { confirmClear = true }) {
+            Text("Clear lyrics database", color = MaterialTheme.colorScheme.error)
+        }
+        cacheMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         HorizontalDivider()
         Text("About YAAMP", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Text("Yet Another Android Music Player")
