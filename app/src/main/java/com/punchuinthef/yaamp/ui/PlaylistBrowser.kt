@@ -9,6 +9,9 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.flow.collect
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,13 +25,15 @@ import com.punchuinthef.yaamp.artwork.Artwork
 
 @Composable
 fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
-                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}) {
+                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}) {
     val playlists by store.playlists.collectAsState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     val playlist = playlists.firstOrNull { it.id == selected }
+    SideEffect { onDetailChanged(playlist != null) }
+    DisposableEffect(Unit) { onDispose { onDetailChanged(false) } }
     val index = remember(tracks) { tracks.associateBy { it.id } }
     val songs = remember(playlist, index) { playlist?.tracks?.mapNotNull { index[it] }.orEmpty() }
     val context = LocalContext.current.applicationContext
@@ -96,9 +101,6 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
                     DropdownMenuItem(text = { Text(if (reorder) "Done" else "Reorder") }, onClick = { menuOpen = false; cancel(); reorder = !reorder })
                 }
             }
-            Text(playlist.name, style = MaterialTheme.typography.titleLarge)
-            Text("${songs.size} tracks")
-            if (songs.size != playlist.tracks.size) Text("Some saved tracks are unavailable.")
             if (selecting) Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 TextButton(onClick = { cancel() }) { Text("Cancel") }
                 Text("${chosen.size} selected", modifier = Modifier.weight(1f))
@@ -118,23 +120,42 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
             }
             if (actions && chosen.isNotEmpty()) TrackActionDialog(songs.filter { it.id in chosen }, store, canPlay, onQueue,
                 onClose = { actions = false; cancel() }, removeFrom = playlist.id)
-            LazyColumn {
-                items(songs, key = { it.id }) { track ->
+            key(playlists.map { it.id }) {
+                val detailPager = rememberPagerState(initialPage = playlists.indexOfFirst { it.id == selected }.coerceAtLeast(0)) { playlists.size }
+                LaunchedEffect(detailPager) {
+                    snapshotFlow { detailPager.settledPage }.collect { page ->
+                        playlists.getOrNull(page)?.let { selected = it.id }
+                    }
+                }
+                HorizontalPager(state = detailPager, modifier = Modifier.weight(1f).fillMaxWidth(),
+                    userScrollEnabled = !selecting && !reorder && !busy && !naming && !deleting && !menuOpen && playlists.size > 1,
+                    key = { playlists[it].id }) { page ->
+                    val pagePlaylist = playlists[page]
+                    val pageSongs = remember(pagePlaylist, index) { pagePlaylist.tracks.mapNotNull { index[it] } }
+                    Column(Modifier.fillMaxSize()) {
+                        Text(pagePlaylist.name, style = MaterialTheme.typography.titleLarge)
+                        Text("${pageSongs.size} tracks")
+                        if (pageSongs.size != pagePlaylist.tracks.size) Text("Some saved tracks are unavailable.")
+            LazyColumn(Modifier.weight(1f)) {
+                items(pageSongs, key = { it.id }) { track ->
                     if (reorder) {
-                        val position = playlist.tracks.indexOf(track.id)
+                        val position = pagePlaylist.tracks.indexOf(track.id)
                         ListItem(headlineContent = { Text(track.title) },
                             supportingContent = { Text(track.artist) },
                             trailingContent = {
                                 Row {
-                                    TextButton(enabled = position > 0, onClick = { store.move(playlist.id, track.id, -1) }) { Text("↑") }
-                                    TextButton(enabled = position < playlist.tracks.lastIndex, onClick = { store.move(playlist.id, track.id, 1) }) { Text("↓") }
+                                    TextButton(enabled = position > 0, onClick = { store.move(pagePlaylist.id, track.id, -1) }) { Text("↑") }
+                                    TextButton(enabled = position < pagePlaylist.tracks.lastIndex, onClick = { store.move(pagePlaylist.id, track.id, 1) }) { Text("↓") }
                                 }
                             })
                         HorizontalDivider()
-                    } else ActionTrackRow(track, store, canPlay, selecting, track.id in chosen,
+                    } else ActionTrackRow(track, store, canPlay, selecting && pagePlaylist.id == selected, pagePlaylist.id == selected && track.id in chosen,
                         { chosen = ArrayList(if (track.id in chosen) chosen.filterNot { it == track.id } else chosen + track.id) },
-                        { selecting = true; chosen = arrayListOf(track.id) },
-                        { onPlay(songs, track) }, onQueue, playlist.id, { onAlbum(track) }, { onArtist(track) })
+                        { if (pagePlaylist.id == selected) { selecting = true; chosen = arrayListOf(track.id) } },
+                        { onPlay(pageSongs, track) }, onQueue, pagePlaylist.id, { onAlbum(track) }, { onArtist(track) })
+                }
+            }
+                    }
                 }
             }
         }
