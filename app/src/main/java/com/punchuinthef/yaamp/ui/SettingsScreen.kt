@@ -95,28 +95,6 @@ fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier, onRebuil
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
         Text("Appearance", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        Text("Interface layout", style = MaterialTheme.typography.titleSmall)
-        val interfaceMode = rememberInterfaceMode()
-        val resolvedMode = currentInterfaceMode()
-        Column(Modifier.selectableGroup()) {
-            InterfaceMode.entries.forEach { mode ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(
-                    selected = interfaceMode == mode, role = Role.RadioButton,
-                    onClick = { saveInterfaceMode(context, mode) }),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RadioButton(selected = interfaceMode == mode, onClick = null)
-                    Column {
-                        Text(mode.label)
-                        Text(mode.description, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-        Text("Resolved layout: ${resolvedMode.label}", style = MaterialTheme.typography.bodySmall)
-        Text("Desktop navigation is available. Library views and playback controls are shared for now.",
-            style = MaterialTheme.typography.bodySmall)
-        HorizontalDivider()
         Text("Theme", style = MaterialTheme.typography.titleSmall)
         Column(Modifier.selectableGroup()) {
             ThemeMode.entries.forEach { mode ->
