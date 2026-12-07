@@ -105,7 +105,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                 try {
                     val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { if (it.moveToFirst()) it.getString(0) else null }
-                    val matches = name?.let { files[lyricsKey(it)] }
+                    val matches = name?.let { findLyricsMatches(it, files) }
                     when {
                         name == null -> LyricsPreview.Unavailable
                         matches.isNullOrEmpty() -> LyricsPreview.Missing
@@ -227,6 +227,16 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
 }
 
 private fun lyricsKey(name: String): String = name.substringBeforeLast('.').lowercase(Locale.ROOT)
+
+private val paddedTrackNumber = Regex("""^0+(?=\d+\s)""")
+
+internal fun <T> findLyricsMatches(name: String, files: Map<String, List<T>>): List<T>? {
+    val key = lyricsKey(name)
+    files[key]?.let { return it }
+    val normalised = key.replace(paddedTrackNumber, "")
+    return files.entries.filter { it.key.replace(paddedTrackNumber, "") == normalised }
+        .flatMap { it.value }.takeIf { it.isNotEmpty() }
+}
 
 private suspend fun buildLyricsIndex(context: Context, tree: Uri): Map<String, List<Uri>> {
     val resolver = context.contentResolver
