@@ -9,7 +9,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -20,17 +24,41 @@ class WatchPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        // Experiment: lower only the initial playback/seek threshold.
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-                DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
-                100,
-                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
-            )
-            .build()
-        val player = ExoPlayer.Builder(this).setLoadControl(loadControl).build()
-        Log.d("YAAMPPlayback", "W003B.2 startup buffer=100ms")
+        val player = ExoPlayer.Builder(this).build()
+        Log.d("YAAMPPlayback", "W003B.3 default buffering; pipeline diagnostics enabled")
+        player.addAnalyticsListener(object : AnalyticsListener {
+            private fun trace(event: AnalyticsListener.EventTime, message: String) {
+                Log.d("YAAMPPlayback", "pipeline $message window=${event.windowIndex} eventT=${event.realtimeMs} callbackT=${SystemClock.elapsedRealtime()}")
+            }
+
+            override fun onLoadStarted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData) {
+                trace(eventTime, "load start id=${loadEventInfo.loadTaskId} type=${mediaLoadData.dataType}")
+            }
+
+            override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData) {
+                trace(eventTime, "load complete id=${loadEventInfo.loadTaskId} duration=${loadEventInfo.loadDurationMs}ms bytes=${loadEventInfo.bytesLoaded}")
+            }
+
+            override fun onLoadCanceled(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData) {
+                trace(eventTime, "load cancelled id=${loadEventInfo.loadTaskId} duration=${loadEventInfo.loadDurationMs}ms bytes=${loadEventInfo.bytesLoaded}")
+            }
+
+            override fun onAudioDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+                trace(eventTime, "decoder initialized name=$decoderName initializedT=$initializedTimestampMs duration=${initializationDurationMs}ms")
+            }
+
+            override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
+                trace(eventTime, "audio format mime=${format.sampleMimeType} rate=${format.sampleRate} channels=${format.channelCount} decoderReuse=${decoderReuseEvaluation?.result}")
+            }
+
+            override fun onAudioPositionAdvancing(eventTime: AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) {
+                trace(eventTime, "audio position advancing playoutWallT=$playoutStartSystemTimeMs")
+            }
+
+            override fun onAudioUnderrun(eventTime: AnalyticsListener.EventTime, bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) {
+                trace(eventTime, "audio underrun bufferBytes=$bufferSize bufferMs=$bufferSizeMs sinceFeedMs=$elapsedSinceLastFeedMs")
+            }
+        })
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 val state = when (playbackState) {
