@@ -117,6 +117,22 @@ fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier, onRebuil
             }
         }
         HorizontalDivider()
+        Text("Media pill alignment", style = MaterialTheme.typography.titleSmall)
+        Text("Applies to wide displays only", style = MaterialTheme.typography.bodySmall)
+        val pillRight = rememberMediaPillRight(context)
+        Column(Modifier.selectableGroup()) {
+            listOf(false, true).forEach { right ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                    selected = pillRight == right, role = Role.RadioButton,
+                    onClick = { mediaPillPreferences(context).edit().putBoolean("align_right", right).apply() }),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RadioButton(selected = pillRight == right, onClick = null)
+                    Text(if (right) "Right" else "Left")
+                }
+            }
+        }
+        HorizontalDivider()
         Text("Library", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         TextButton(onClick = onRescan) { Text("Rescan music library") }
         Text("Discover new music on this device", style = MaterialTheme.typography.bodySmall)
@@ -260,4 +276,22 @@ internal object LyricsDirectoryStore {
         preferences(context).edit().remove(KEY).remove("setup_declined").apply()
         if (old != null) release(context, old)
     }
+}
+
+private fun mediaPillPreferences(context: Context) =
+    context.getSharedPreferences("yaamp_media_pill", Context.MODE_PRIVATE)
+
+@Composable
+internal fun rememberMediaPillRight(context: Context): Boolean {
+    val prefs = remember(context) { mediaPillPreferences(context) }
+    var right by remember(prefs) { mutableStateOf(prefs.getBoolean("align_right", true)) }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "align_right") right = prefs.getBoolean("align_right", true)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        right = prefs.getBoolean("align_right", true)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return right
 }
