@@ -89,17 +89,20 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
         }
     }
     var refreshVersion by remember { mutableStateOf(0) }
+    val cache = remember(context) { LyricsCache.shared(context) }
     var scanFailed by remember(directory, accessible, refreshVersion) { mutableStateOf(false) }
     val index by produceState<Map<String, List<Uri>>?>(null, directory, accessible, refreshVersion) {
         value = null
         if (directory != null && accessible == true) {
             try {
-                value = withContext(Dispatchers.IO) { buildLyricsIndex(context, directory) }
+                value = withContext(Dispatchers.IO) {
+                    cache.index(directory, refreshVersion > 0) { buildLyricsIndex(context, directory) }
+                }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { scanFailed = true }
         }
     }
-    val result by produceState<LyricsPreview>(LyricsPreview.Loading, uri, index, directory) {
+    val result by produceState<LyricsPreview>(LyricsPreview.Loading, uri, index, directory, refreshVersion) {
         value = LyricsPreview.Loading
         val files = index
         if (uri != null && files != null) {
@@ -112,7 +115,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                         name == null -> LyricsPreview.Unavailable
                         matches.isNullOrEmpty() -> LyricsPreview.Missing
                         matches.size != 1 -> LyricsPreview.Ambiguous
-                        else -> readLyricsPreview(context, matches.single(), uri)
+                        else -> cache.lyrics(directory!!, matches.single(), uri) { readLyricsPreview(context, matches.single(), uri) }
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { LyricsPreview.Unavailable }
@@ -343,4 +346,87 @@ private fun readLyricsPreview(context: Context, uri: Uri, trackUri: Uri): Lyrics
     } else LrcParser.parse(source)
     return if (document.lines.none { it.text.isNotBlank() }) LyricsPreview.Missing
     else LyricsPreview.Found(document, trackUri)
+}
+
+ 
+// Disposable, app-private persistent cache. Original files are never modified.
+private class LyricsCache(context: Context) : android.database.sqlite.SQLiteOpenHelper(
+    context.applicationContext, "lyrics_cache.db", null, 1
+) {
+    companion object {
+        @Volatile private var instance: LyricsCache? = null
+        fun shared(context: Context): LyricsCache = instance ?: synchronized(this) {
+            instance ?: LyricsCache(context).also { instance = it }
+        }
+    }
+    override fun onCreate(db: android.database.sqlite.SQLiteDatabase) {
+        db.execSQL("CREATE TABLE roots (root TEXT PRIMARY KEY)")
+        db.execSQL("CREATE TABLE files (root TEXT NOT NULL, name TEXT NOT NULL, uri TEXT NOT NULL, PRIMARY KEY(root,name,uri))")
+        db.execSQL("CREATE TABLE parsed (root TEXT NOT NULL, uri TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(root,uri))")
+    }
+    override fun onUpgrade(db: android.database.sqlite.SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        db.execSQL("DROP TABLE IF EXISTS parsed")
+        db.execSQL("DROP TABLE IF EXISTS files")
+        db.execSQL("DROP TABLE IF EXISTS roots")
+        onCreate(db)
+    }
+
+    suspend fun index(root: Uri, refresh: Boolean, scan: suspend () -> Map<String, List<Uri>>): Map<String, List<Uri>> {
+        val key = root.toString()
+        val db = writableDatabase
+        if (!refresh && db.rawQuery("SELECT 1 FROM roots WHERE root=?", arrayOf(key)).use { it.moveToFirst() }) {
+            val result = linkedMapOf<String, MutableList<Uri>>()
+            db.rawQuery("SELECT name,uri FROM files WHERE root=?", arrayOf(key)).use {
+                while (it.moveToNext()) result.getOrPut(it.getString(0)) { mutableListOf() }.add(Uri.parse(it.getString(1)))
+            }
+            return result
+        }
+        val result = scan()
+        coroutineContext.ensureActive()
+        db.beginTransaction()
+        try {
+            db.delete("parsed", null, null)
+            db.delete("files", null, null)
+            db.delete("roots", null, null)
+            result.forEach { (name, uris) -> uris.forEach { uri ->
+                db.execSQL("INSERT OR IGNORE INTO files VALUES (?,?,?)", arrayOf(key, name, uri.toString()))
+            } }
+            db.execSQL("INSERT INTO roots VALUES (?)", arrayOf(key))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        return result
+    }
+
+    fun lyrics(root: Uri, file: Uri, track: Uri, load: () -> LyricsPreview): LyricsPreview {
+        val key = root.toString()
+        val uri = file.toString()
+        val db = writableDatabase
+        val payload = db.rawQuery("SELECT payload FROM parsed WHERE root=? AND uri=?", arrayOf(key, uri)).use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+        if (payload != null) {
+            try {
+                val json = org.json.JSONObject(payload)
+                val lines = json.getJSONArray("lines")
+                val metadata = json.getJSONObject("metadata")
+                val document = LrcDocument((0 until lines.length()).map { i ->
+                    val line = lines.getJSONArray(i)
+                    LrcLine(if (line.isNull(0)) null else line.getLong(0), line.getString(1))
+                }, metadata.keys().asSequence().associateWith { metadata.getString(it) })
+                return LyricsPreview.Found(document, track)
+            } catch (_: org.json.JSONException) {
+                db.delete("parsed", "root=? AND uri=?", arrayOf(key, uri))
+            }
+        }
+        val result = load()
+        if (result is LyricsPreview.Found) {
+            val lines = org.json.JSONArray()
+            result.document.lines.forEach {
+                lines.put(org.json.JSONArray().put(it.timeMs ?: org.json.JSONObject.NULL).put(it.text))
+            }
+            val json = org.json.JSONObject().put("lines", lines).put("metadata", org.json.JSONObject(result.document.metadata))
+            db.execSQL("INSERT OR REPLACE INTO parsed VALUES (?,?,?)", arrayOf(key, uri, json.toString()))
+        }
+        return result
+    }
 }
