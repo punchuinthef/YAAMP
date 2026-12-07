@@ -21,4 +21,23 @@ class LyricsMatchingTest {
     @Test fun caseInsensitiveExactMatch() {
         assertEquals(listOf("a"), findLyricsMatches("01 SONG.MP3", mapOf("01 song" to listOf("a"))))
     }
+
+    @Test fun apostropheAndUnderscore() {
+        assertEquals(listOf("a"), findLyricsMatches("09 Things I_ll Never Say.mp3", mapOf("9 things i'll never say" to listOf("a"))))
+    }
+    @Test fun curlyApostropheAndWhitespace() {
+        assertEquals(listOf("a"), findLyricsMatches("01 Don’t  Stop.mp3", mapOf("1 don't stop" to listOf("a"))))
+    }
+    @Test fun unicodeComposition() {
+        assertEquals(listOf("a"), findLyricsMatches("01 Cafe\u0301.mp3", mapOf("1 café" to listOf("a"))))
+    }
+    @Test fun trackNumberMatchWinsOverPunctuationFallback() {
+        assertEquals(listOf("a"), findLyricsMatches("01 I_ll.mp3", mapOf("1 i_ll" to listOf("a"), "1 i'll" to listOf("b"))))
+    }
+    @Test fun punctuationAmbiguityIsPreserved() {
+        assertEquals(setOf("a", "b"), findLyricsMatches("01 I’ll.mp3", mapOf("1 i'll" to listOf("a"), "1 i_ll" to listOf("b")))?.toSet())
+    }
+    @Test fun unrelatedPunctuationIsNotRemoved() {
+        assertNull(findLyricsMatches("01 A-B.mp3", mapOf("1 ab" to listOf("a"))))
+    }
 }
