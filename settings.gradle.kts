@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "YAAMP"
 include(":app")
+include(":wear")
