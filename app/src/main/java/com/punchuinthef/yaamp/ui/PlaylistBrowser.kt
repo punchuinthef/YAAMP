@@ -25,7 +25,7 @@ import com.punchuinthef.yaamp.artwork.Artwork
 
 @Composable
 fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
-                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}) {
+                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}, onEditingChanged: (Boolean) -> Unit = {}) {
     val playlists by store.playlists.collectAsState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
@@ -67,6 +67,8 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
     var selecting by rememberSaveable(selected) { mutableStateOf(false) }
     var chosen by rememberSaveable(selected) { mutableStateOf(arrayListOf<Long>()) }
     var actions by remember { mutableStateOf(false) }
+    SideEffect { onEditingChanged(playlist != null && (selecting || reorder || busy || naming || deleting)) }
+    DisposableEffect(Unit) { onDispose { onEditingChanged(false) } }
     fun cancel() { selecting = false; chosen = arrayListOf() }
     BackHandler(playlist != null) { if (selecting) cancel() else selected = null }
     var menuOpen by remember(selected) { mutableStateOf(false) }
