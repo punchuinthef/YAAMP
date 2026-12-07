@@ -229,12 +229,27 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
 private fun lyricsKey(name: String): String = name.substringBeforeLast('.').lowercase(Locale.ROOT)
 
 private val paddedTrackNumber = Regex("""^0+(?=\d+\s)""")
+private val lyricsWhitespace = Regex("""[\s\p{Z}]+""")
+private val embeddedUnderscore = Regex("""(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}])""")
+
+private fun normaliseLyricsKey(key: String): String =
+    java.text.Normalizer.normalize(key, java.text.Normalizer.Form.NFC)
+        .replace('\u2018', '\'')
+        .replace('\u2019', '\'')
+        .replace(embeddedUnderscore, "'")
+        .replace(lyricsWhitespace, " ")
+        .trim()
+        .replace(paddedTrackNumber, "")
 
 internal fun <T> findLyricsMatches(name: String, files: Map<String, List<T>>): List<T>? {
     val key = lyricsKey(name)
     files[key]?.let { return it }
-    val normalised = key.replace(paddedTrackNumber, "")
-    return files.entries.filter { it.key.replace(paddedTrackNumber, "") == normalised }
+    val unpadded = key.replace(paddedTrackNumber, "")
+    val trackMatches = files.entries.filter { it.key.replace(paddedTrackNumber, "") == unpadded }
+        .flatMap { it.value }
+    if (trackMatches.isNotEmpty()) return trackMatches
+    val normalised = normaliseLyricsKey(key)
+    return files.entries.filter { normaliseLyricsKey(it.key) == normalised }
         .flatMap { it.value }.takeIf { it.isNotEmpty() }
 }
 
