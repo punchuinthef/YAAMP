@@ -3,6 +3,10 @@ package com.punchuinthef.yaamp.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import kotlinx.coroutines.launch
@@ -38,8 +42,16 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     val coroutineScope = rememberCoroutineScope()
     val pageStates = rememberSaveableStateHolder()
     var playlistDetail by remember { mutableStateOf(false) }
-    var artistId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var albumId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var playlistEditing by remember { mutableStateOf(false) }
+    var savedArtistId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var savedArtistAlbumId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var savedAlbumId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val artistId = if (tab == 1) savedArtistId else null
+    val albumId = when (tab) { 1 -> savedArtistAlbumId; 2 -> savedAlbumId; else -> null }
+    fun setArtist(id: Long?) { savedArtistId = id }
+    fun setAlbum(pageTab: Int, id: Long?) {
+        if (pageTab == 1) savedArtistAlbumId = id else if (pageTab == 2) savedAlbumId = id
+    }
     val artists = remember(tracks) { tracks.artists() }
     val albums = remember(tracks) { tracks.albums() }
     val artist = artists.firstOrNull { it.id == artistId }
@@ -51,15 +63,35 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     val scope = album?.tracks ?: artist?.tracks ?: if (tab == 0) tracks else emptyList()
     fun toggle(id: Long) { chosen = ArrayList(if (id in chosen) chosen.filterNot { it == id } else chosen + id) }
     fun cancel() { selecting = false; chosen = arrayListOf() }
-    fun openAlbum(track: Track) { cancel(); coroutineScope.launch { pager.scrollToPage(1); artistId = null; albumId = track.albumId } }
-    fun openArtist(track: Track) { cancel(); coroutineScope.launch { pager.scrollToPage(0); artistId = track.artistId; albumId = null } }
-    val back: () -> Unit = { if (selecting) cancel() else if (albumId != null) albumId = null else artistId = null }
+    fun openAlbum(track: Track) { cancel(); coroutineScope.launch { savedAlbumId = track.albumId; pager.scrollToPage(1) } }
+    fun openArtist(track: Track) { cancel(); coroutineScope.launch { savedArtistId = track.artistId; savedArtistAlbumId = null; pager.scrollToPage(0) } }
+    val back: () -> Unit = { if (selecting) cancel() else if (albumId != null) setAlbum(tab, null) else setArtist(null) }
     BackHandler(enabled = selecting || artistId != null || albumId != null, onBack = back)
+    var headerDrag by remember { mutableFloatStateOf(0f) }
+    val threshold = with(LocalDensity.current) { 48.dp.toPx() }
+    val headerState = rememberDraggableState { delta -> headerDrag += delta }
     Column(modifier) {
+        Box(Modifier.fillMaxWidth().height(24.dp).draggable(
+            state = headerState, orientation = Orientation.Horizontal,
+            enabled = !selecting && !(tab == 3 && playlistEditing),
+            onDragStarted = { headerDrag = 0f },
+            onDragStopped = { velocity ->
+                val direction = when {
+                    headerDrag < -threshold || velocity < -900f -> 1
+                    headerDrag > threshold || velocity > 900f -> -1
+                    else -> 0
+                }
+                if (direction != 0) pager.animateScrollToPage((pager.currentPage + direction).coerceIn(0, tabOrder.lastIndex))
+                headerDrag = 0f
+            }
+        ), contentAlignment = Alignment.Center) {
+            Text("‹  Swipe between sections  ›", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(1 to "Artists", 2 to "Albums", 0 to "Songs", 3 to "Playlists", 4 to "Settings").forEach { (index, name) ->
                 FilterChip(selected = tab == index, onClick = {
-                    cancel(); artistId = null; albumId = null
+                    cancel()
                     coroutineScope.launch { pager.animateScrollToPage(tabOrder.indexOf(index)) }
                 }, label = { Text(name) })
             }
@@ -75,12 +107,16 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             return@pageContent
         }
         if (pageTab == 3) {
-            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it })
+            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it }, onEditingChanged = { playlistEditing = it })
             return@pageContent
         }
-        val artist = if (pageTab == tab) artist else null
-        val album = if (pageTab == tab) album else null
-        val artistAlbums = if (artist != null) artistAlbums else emptyList()
+        val artist = if (pageTab == 1) artists.firstOrNull { it.id == savedArtistId } else null
+        val artistAlbums = remember(artist) { artist?.tracks?.albums().orEmpty() }
+        val album = when (pageTab) {
+            1 -> artistAlbums.firstOrNull { it.id == savedArtistAlbumId }
+            2 -> albums.firstOrNull { it.id == savedAlbumId }
+            else -> null
+        }
         if (pageTab == tab && (artistId != null || albumId != null)) IconButton(onClick = back) { Icon(painterResource(R.drawable.ic_arrow_left), contentDescription = "Back") }
         if (pageTab == tab && selecting) SelectionBar(chosen.size, chosen.size == scope.size,
             { chosen = if (chosen.size == scope.size) arrayListOf() else ArrayList(scope.map { it.id }) },
@@ -93,7 +129,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                 val detailPager = rememberPagerState(initialPage = siblings.indexOfFirst { it.id == album.id }.coerceAtLeast(0)) { siblings.size }
                 LaunchedEffect(detailPager) {
                     snapshotFlow { detailPager.settledPage }.collect { index ->
-                        siblings.getOrNull(index)?.let { albumId = it.id }
+                        siblings.getOrNull(index)?.let { setAlbum(pageTab, it.id) }
                     }
                 }
                 HorizontalPager(state = detailPager, modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -119,7 +155,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                 val detailPager = rememberPagerState(initialPage = artists.indexOfFirst { it.id == artist.id }.coerceAtLeast(0)) { artists.size }
                 LaunchedEffect(detailPager) {
                     snapshotFlow { detailPager.settledPage }.collect { index ->
-                        artists.getOrNull(index)?.let { artistId = it.id }
+                        artists.getOrNull(index)?.let { setArtist(it.id) }
                     }
                 }
                 HorizontalPager(state = detailPager, modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -129,8 +165,8 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                     Column(Modifier.fillMaxSize()) {
                         Text(item.name, style = MaterialTheme.typography.titleMedium)
                         AlbumGrid(groups, Modifier.weight(1f)) {
-                            artistId = item.id
-                            albumId = it.id
+                            setArtist(item.id)
+                            setAlbum(pageTab, it.id)
                         }
                     }
                 }
@@ -139,10 +175,10 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
         }
         key(pageTab) {
             if (pageTab == 2) {
-                AlbumGrid(albums, Modifier.weight(1f)) { albumId = it.id }
+                AlbumGrid(albums, Modifier.weight(1f)) { setAlbum(pageTab, it.id) }
             } else LazyColumn(Modifier.weight(1f)) {
                 if (pageTab == 1) items(artists, key = { it.id }) { group ->
-                    GroupRow(group.name, "${group.tracks.size} tracks", artistPlaceholder = true) { artistId = group.id }
+                    GroupRow(group.name, "${group.tracks.size} tracks", artistPlaceholder = true) { setArtist(group.id) }
                 } else items(tracks, key = { it.id }) { ActionTrackRow(it, store, canPlay, selecting, it.id in chosen, { toggle(it.id) }, { selecting = true; chosen = arrayListOf(it.id) }, { onPlay(tracks, it) }, onQueue, onAlbum = { openAlbum(it) }, onArtist = { openArtist(it) }) }
             }
         }
