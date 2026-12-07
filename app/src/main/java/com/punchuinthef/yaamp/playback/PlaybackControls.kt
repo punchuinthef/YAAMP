@@ -1,6 +1,7 @@
 package com.punchuinthef.yaamp.playback
 
 import com.punchuinthef.yaamp.R
+import com.punchuinthef.yaamp.ui.rememberMediaPillRight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.background
@@ -163,8 +164,11 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             })
     }
     if (!expanded && !lyrics) {
-        Row(modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(Modifier.weight(1f), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        val alignRight = rememberMediaPillRight(LocalContext.current)
+        BoxWithConstraints(modifier.fillMaxWidth().padding(vertical = 8.dp),
+            contentAlignment = if (alignRight) Alignment.CenterEnd else Alignment.CenterStart) {
+            val pillWidth = if (maxWidth >= 600.dp) maxWidth * 0.48f else maxWidth
+            Surface(Modifier.width(pillWidth), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clickable(interactionSource = null, indication = null, onClick = onExpand), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
