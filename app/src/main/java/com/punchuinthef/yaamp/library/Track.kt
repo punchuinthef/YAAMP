@@ -12,5 +12,7 @@ data class Track(
     val artistId: Long = 0,
     val albumId: Long = 0,
     val trackNumber: Int = 0,
-    val filePath: String = ""
+    val filePath: String = "",
+    val albumArtist: String = "",
+    val discNumber: Int = 0
 )
