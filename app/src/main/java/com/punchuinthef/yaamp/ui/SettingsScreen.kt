@@ -114,7 +114,7 @@ fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier, onRebuil
             }
         }
         Text("Resolved layout: ${resolvedMode.label}", style = MaterialTheme.typography.bodySmall)
-        Text("Desktop layout is in development. All modes currently use the existing interface.",
+        Text("Desktop navigation is available. Library views and playback controls are shared for now.",
             style = MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         Text("Theme", style = MaterialTheme.typography.titleSmall)
