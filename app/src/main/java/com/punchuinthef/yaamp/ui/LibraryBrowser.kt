@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.unit.dp
@@ -80,12 +81,61 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
         val album = if (pageTab == tab) album else null
         val artistAlbums = if (artist != null) artistAlbums else emptyList()
         if (pageTab == tab && (artistId != null || albumId != null)) IconButton(onClick = back) { Icon(painterResource(R.drawable.ic_arrow_left), contentDescription = "Back") }
-        if (album != null) Text(album.name, style = MaterialTheme.typography.titleMedium)
         if (pageTab == tab && selecting) SelectionBar(chosen.size, chosen.size == scope.size,
             { chosen = if (chosen.size == scope.size) arrayListOf() else ArrayList(scope.map { it.id }) },
             { cancel() }, scope.filter { it.id in chosen }, store, canPlay, onQueue)
         if (pageTab == tab && actions && chosen.isNotEmpty()) TrackActionDialog(scope.filter { it.id in chosen }, store, canPlay, onQueue,
             onClose = { actions = false })
+        if (album != null) {
+            val siblings = if (artist != null) artistAlbums else albums
+            key(artist?.id, siblings.map { it.id }) {
+                val detailPager = rememberPagerState(initialPage = siblings.indexOfFirst { it.id == album.id }.coerceAtLeast(0)) { siblings.size }
+                LaunchedEffect(detailPager) {
+                    snapshotFlow { detailPager.settledPage }.collect { index ->
+                        siblings.getOrNull(index)?.let { albumId = it.id }
+                    }
+                }
+                HorizontalPager(state = detailPager, modifier = Modifier.weight(1f).fillMaxWidth(),
+                    userScrollEnabled = !selecting && siblings.size > 1, key = { siblings[it].id }) { index ->
+                    val item = siblings[index]
+                    Column(Modifier.fillMaxSize()) {
+                        Text(item.name, style = MaterialTheme.typography.titleMedium)
+                        LazyColumn(Modifier.weight(1f)) {
+                            items(item.tracks, key = { it.id }) { track ->
+                                ActionTrackRow(track, store, canPlay, selecting && item.id == albumId,
+                                    item.id == albumId && track.id in chosen, { toggle(track.id) },
+                                    { if (item.id == albumId) { selecting = true; chosen = arrayListOf(track.id) } },
+                                    { onPlay(item.tracks, track) }, onQueue, onAlbum = { openAlbum(it) }, onArtist = { openArtist(it) })
+                            }
+                        }
+                    }
+                }
+            }
+            return@pageContent
+        }
+        if (artist != null) {
+            key(artists.map { it.id }) {
+                val detailPager = rememberPagerState(initialPage = artists.indexOfFirst { it.id == artist.id }.coerceAtLeast(0)) { artists.size }
+                LaunchedEffect(detailPager) {
+                    snapshotFlow { detailPager.settledPage }.collect { index ->
+                        artists.getOrNull(index)?.let { artistId = it.id }
+                    }
+                }
+                HorizontalPager(state = detailPager, modifier = Modifier.weight(1f).fillMaxWidth(),
+                    userScrollEnabled = artists.size > 1, key = { artists[it].id }) { index ->
+                    val item = artists[index]
+                    val groups = remember(item) { item.tracks.albums() }
+                    Column(Modifier.fillMaxSize()) {
+                        Text(item.name, style = MaterialTheme.typography.titleMedium)
+                        AlbumGrid(groups, Modifier.weight(1f)) {
+                            artistId = item.id
+                            albumId = it.id
+                        }
+                    }
+                }
+            }
+            return@pageContent
+        }
         key(pageTab, artist?.id, album?.id) {
             if (album == null && (artist != null || pageTab == 2)) {
                 AlbumGrid(if (artist != null) artistAlbums else albums, Modifier.weight(1f)) { albumId = it.id }
