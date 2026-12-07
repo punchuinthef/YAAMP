@@ -33,17 +33,19 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
     val permission = if (Build.VERSION.SDK_INT >= 33)
         Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) }
-    var tracks by remember { mutableStateOf(emptyList<Track>()) }
+    var tracks by remember { mutableStateOf(if (granted) MusicRepository.cachedTracks().orEmpty() else emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
+    var rebuild by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(granted, refresh) {
         if (granted) {
             loading = true
             error = null
             try {
-                tracks = repository.scan()
+                tracks = repository.scan(force = refresh > 0, rebuild = rebuild)
+                rebuild = false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -74,7 +76,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (error != null) Text(error.orEmpty())
                 if (tracks.isEmpty()) Text("No indexed music found.")
-                LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f), { songs, next -> controller?.enqueueTracks(songs, next) }, onRescan = { refresh++ })
+                LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f), { songs, next -> controller?.enqueueTracks(songs, next) }, onRescan = { refresh++ }, onRebuild = { rebuild = true; refresh++ })
             }
         }
         }
