@@ -13,6 +13,12 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import android.os.SystemClock
+import android.util.Log
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.flow.first
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
@@ -112,6 +118,16 @@ private fun MusicScreen() {
         if (album == null) tracks else tracks.filter { it.albumArtist == album.first && it.album == album.second }
             .sortedWith(compareBy<WatchTrack> { it.discNumber }.thenBy { it.trackNumber }.thenBy { it.title.lowercase(Locale.ROOT) })
     }
+    val queueItems by produceState<List<MediaItem>>(emptyList(), visibleTracks) {
+        value = emptyList()
+        value = withContext(Dispatchers.Default) {
+            visibleTracks.map { song ->
+                MediaItem.Builder().setUri(song.uri).setMediaId(song.uri.toString())
+                    .setMediaMetadata(MediaMetadata.Builder().setTitle(song.title)
+                        .setArtist(song.artist).setAlbumTitle(song.album).build()).build()
+            }
+        }
+    }
     val pager = rememberPagerState(pageCount = { if (!granted) 1 else if (currentTitle.isEmpty()) 2 else 3 })
     val scope = rememberCoroutineScope()
     val libraryState = rememberScalingLazyListState(initialCenterItemIndex = 0)
@@ -149,23 +165,23 @@ private fun MusicScreen() {
                         item { Text("If denied permanently, enable access in system settings.", textAlign = TextAlign.Center) }
                     } else {
                         if (category == "Library") {
-                            item { Chip(label = { Text("Artists") }, secondaryLabel = { Text("${artists.size} artists") }, onClick = { browse("Artists") }) }
-                            item { Chip(label = { Text("Albums") }, secondaryLabel = { Text("${albums.size} albums") }, onClick = { browse("Albums") }) }
-                            item { Chip(label = { Text("All songs") }, secondaryLabel = { Text("${tracks.size} songs") }, onClick = { openTracks(null) }) }
+                            item { LibraryEntry("Artists", "${artists.size} artists") { browse("Artists") } }
+                            item { LibraryEntry("Albums", "${albums.size} albums") { browse("Albums") } }
+                            item { LibraryEntry("All songs", "${tracks.size} songs") { openTracks(null) } }
                         } else {
                             item { Text(selectedArtist ?: category, textAlign = TextAlign.Center) }
-                            item { Chip(label = { Text("Back") }, onClick = { if (selectedArtist != null) browse("Artists") else browse("Library") }) }
+
                             if (category == "Artists" && selectedArtist == null) {
                                 val entries = artists.entries.toList()
                                 items(entries.size) { index ->
                                     val entry = entries[index]
-                                    Chip(label = { Text(entry.key, maxLines = 2) }, secondaryLabel = { Text("${entry.value.size} songs") }, onClick = { browse("Albums", entry.key) })
+                                    LibraryEntry(entry.key, "${entry.value.size} songs") { browse("Albums", entry.key) }
                                 }
                             } else {
                                 val entries = albums.filter { selectedArtist == null || it.key.first == selectedArtist }
                                 items(entries.size) { index ->
                                     val entry = entries[index]
-                                    Chip(label = { Text(entry.key.second, maxLines = 2) }, secondaryLabel = { Text(entry.key.first, maxLines = 1) }, onClick = { openTracks(entry.key) })
+                                    LibraryEntry(entry.key.second, entry.key.first) { openTracks(entry.key) }
                                 }
                             }
                         }
@@ -182,17 +198,18 @@ private fun MusicScreen() {
                     if (!loading && visibleTracks.isEmpty()) item { Text("No music found on this watch.", textAlign = TextAlign.Center) }
                     items(visibleTracks.size) { index ->
                         val track = visibleTracks[index]
-                        Column(Modifier.fillMaxWidth().clickable(enabled = controller != null) {
+                        Column(Modifier.fillMaxWidth().clickable(enabled = controller != null && queueItems.size == visibleTracks.size && queueItems.getOrNull(index)?.mediaId == track.uri.toString()) {
                             controller?.let { player ->
                                 playbackError = null
-                                val queue = visibleTracks.map { song ->
-                                    MediaItem.Builder().setUri(song.uri).setMediaId(song.uri.toString())
-                                        .setMediaMetadata(MediaMetadata.Builder().setTitle(song.title)
-                                            .setArtist(song.artist).setAlbumTitle(song.album).build()).build()
-                                }
-                                player.setMediaItems(queue, index, 0L)
-                                player.prepare()
+                                val started = SystemClock.elapsedRealtime()
+                                Log.d("YAAMPPlayback", "select t=$started index=$index count=${queueItems.size}")
+                                val sameQueue = player.mediaItemCount == queueItems.size &&
+                                    queueItems.indices.all { player.getMediaItemAt(it).mediaId == queueItems[it].mediaId }
+                                if (sameQueue) player.seekTo(index, 0L)
+                                else player.setMediaItems(queueItems, index, 0L)
+                                if (player.playbackState == Player.STATE_IDLE) player.prepare()
                                 player.play()
+                                Log.d("YAAMPPlayback", "command returned t=${SystemClock.elapsedRealtime()} reused=$sameQueue")
                                 currentTitle = track.title
                                 currentArtist = track.artist
                                 scope.launch {
@@ -215,13 +232,28 @@ private fun MusicScreen() {
                     Text(currentArtist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.caption1)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = { controller?.seekToPreviousMediaItem() }, modifier = Modifier.size(42.dp)) { Text("⏮") }
+                        Button(onClick = { Log.d("YAAMPPlayback", "previous t=${SystemClock.elapsedRealtime()}"); controller?.seekToPreviousMediaItem() }, modifier = Modifier.size(42.dp)) { Text("⏮") }
                         Button(onClick = { controller?.let { if (it.playWhenReady) it.pause() else { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } } }, modifier = Modifier.size(48.dp)) { Text(if (playing) "Ⅱ" else "▶") }
-                        Button(onClick = { controller?.seekToNextMediaItem() }, modifier = Modifier.size(42.dp)) { Text("⏭") }
+                        Button(onClick = { Log.d("YAAMPPlayback", "next t=${SystemClock.elapsedRealtime()}"); controller?.seekToNextMediaItem() }, modifier = Modifier.size(42.dp)) { Text("⏭") }
                     }
                     playbackError?.let { Text(it, textAlign = TextAlign.Center, style = MaterialTheme.typography.caption2) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LibraryEntry(title: String, subtitle: String, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFF242424)).clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.body1, color = Color.White)
+        Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.caption1, color = Color.LightGray)
     }
 }
