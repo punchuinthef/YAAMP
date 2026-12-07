@@ -2,6 +2,10 @@ package com.punchuinthef.yaamp.wear
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.SystemClock
+import android.util.Log
+import androidx.media3.common.Player
+import androidx.media3.common.MediaItem
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
@@ -14,6 +18,24 @@ class WatchPlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this).build()
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                val state = when (playbackState) {
+                    Player.STATE_IDLE -> "IDLE"
+                    Player.STATE_BUFFERING -> "BUFFERING"
+                    Player.STATE_READY -> "READY"
+                    Player.STATE_ENDED -> "ENDED"
+                    else -> playbackState.toString()
+                }
+                Log.d("YAAMPPlayback", "service state=$state t=${SystemClock.elapsedRealtime()}")
+            }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                Log.d("YAAMPPlayback", "service transition reason=$reason t=${SystemClock.elapsedRealtime()}")
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                Log.d("YAAMPPlayback", "service playing=$isPlaying t=${SystemClock.elapsedRealtime()}")
+            }
+        })
         player.setAudioAttributes(AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
         player.setHandleAudioBecomingNoisy(true)
