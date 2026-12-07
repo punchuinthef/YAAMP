@@ -37,6 +37,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     val tab = tabOrder[pager.currentPage]
     val coroutineScope = rememberCoroutineScope()
     val pageStates = rememberSaveableStateHolder()
+    var playlistDetail by remember { mutableStateOf(false) }
     var artistId by rememberSaveable { mutableStateOf<Long?>(null) }
     var albumId by rememberSaveable { mutableStateOf<Long?>(null) }
     val artists = remember(tracks) { tracks.artists() }
@@ -65,7 +66,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
         }
         HorizontalDivider()
         HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(),
-            userScrollEnabled = !selecting && artistId == null && albumId == null) { page ->
+            userScrollEnabled = !selecting && artistId == null && albumId == null && !(tab == 3 && playlistDetail)) { page ->
             val pageTab = tabOrder[page]
             pageStates.SaveableStateProvider(pageTab) {
             Column(Modifier.fillMaxSize()) pageContent@{
@@ -74,7 +75,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             return@pageContent
         }
         if (pageTab == 3) {
-            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist)
+            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it })
             return@pageContent
         }
         val artist = if (pageTab == tab) artist else null
@@ -136,26 +137,13 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             }
             return@pageContent
         }
-        key(pageTab, artist?.id, album?.id) {
-            if (album == null && (artist != null || pageTab == 2)) {
-                AlbumGrid(if (artist != null) artistAlbums else albums, Modifier.weight(1f)) { albumId = it.id }
+        key(pageTab) {
+            if (pageTab == 2) {
+                AlbumGrid(albums, Modifier.weight(1f)) { albumId = it.id }
             } else LazyColumn(Modifier.weight(1f)) {
-                when {
-                    album != null -> items(album.tracks, key = { it.id }) { ActionTrackRow(it, store, canPlay, selecting, it.id in chosen, { toggle(it.id) }, { selecting = true; chosen = arrayListOf(it.id) }, { onPlay(album.tracks, it) }, onQueue, onAlbum = { openAlbum(it) }, onArtist = { openArtist(it) }) }
-                    artist != null -> {
-                        items(artistAlbums, key = { "album-${it.id}" }) { group ->
-                            GroupRow(group.name, "${group.tracks.size} tracks", group.tracks.first().uri) { albumId = group.id }
-                        }
-                    }
-                    pageTab == 1 -> items(artists, key = { it.id }) { group ->
-                        GroupRow(group.name, "${group.tracks.size} tracks", artistPlaceholder = true) { artistId = group.id }
-                    }
-                    pageTab == 2 -> items(albums, key = { it.id }) { group ->
-                        val names = group.tracks.map { it.artist }.distinct()
-                        GroupRow(group.name, "${if (names.size == 1) names.first() else "Various artists"} • ${group.tracks.size} tracks", group.tracks.first().uri) { albumId = group.id }
-                    }
-                    else -> items(tracks, key = { it.id }) { ActionTrackRow(it, store, canPlay, selecting, it.id in chosen, { toggle(it.id) }, { selecting = true; chosen = arrayListOf(it.id) }, { onPlay(tracks, it) }, onQueue, onAlbum = { openAlbum(it) }, onArtist = { openArtist(it) }) }
-                }
+                if (pageTab == 1) items(artists, key = { it.id }) { group ->
+                    GroupRow(group.name, "${group.tracks.size} tracks", artistPlaceholder = true) { artistId = group.id }
+                } else items(tracks, key = { it.id }) { ActionTrackRow(it, store, canPlay, selecting, it.id in chosen, { toggle(it.id) }, { selecting = true; chosen = arrayListOf(it.id) }, { onPlay(tracks, it) }, onQueue, onAlbum = { openAlbum(it) }, onArtist = { openArtist(it) }) }
             }
         }
             }
