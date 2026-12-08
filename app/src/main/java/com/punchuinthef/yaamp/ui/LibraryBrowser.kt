@@ -2,6 +2,9 @@ package com.punchuinthef.yaamp.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -79,16 +82,20 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     }
     Row(modifier) {
         if (desktop) {
-            Surface(Modifier.width(if (narrow) 104.dp else 184.dp).fillMaxHeight(), color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.padding(8.dp)) {
-                    Text("Library", Modifier.padding(8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(Modifier.width(if (narrow) 112.dp else 200.dp).fillMaxHeight(), color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
+                    Text("YAAMP", Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                        style = if (narrow) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Library", Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     sections.filter { it.first != 4 }.forEach { (index, name) ->
-                        NavigationDrawerItem(label = { Text(name, maxLines = 1) }, selected = tab == index,
-                            onClick = { if (!(tab == 3 && playlistEditing)) navigate(index) }, modifier = Modifier.padding(vertical = 2.dp))
+                        DesktopNavigationItem(index, name, tab == index, narrow, !(tab == 3 && playlistEditing)) { navigate(index) }
                     }
                     Spacer(Modifier.weight(1f))
-                    NavigationDrawerItem(label = { Text("Settings", maxLines = 1) }, selected = tab == 4,
-                        onClick = { if (!(tab == 3 && playlistEditing)) navigate(4) })
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    DesktopNavigationItem(4, "Settings", tab == 4, narrow, !(tab == 3 && playlistEditing)) { navigate(4) }
                 }
             }
             VerticalDivider()
@@ -241,4 +248,37 @@ private fun TrackRow(track: Track, canPlay: Boolean, store: PlaylistStore, onPla
             }
         })
     HorizontalDivider()
+}
+
+
+@Composable
+private fun DesktopNavigationItem(index: Int, name: String, selected: Boolean, narrow: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val icon = when (index) {
+        1 -> R.drawable.ic_user_round
+        2 -> R.drawable.ic_disc_3
+        0 -> R.drawable.ic_eighth_note
+        3 -> R.drawable.ic_list
+        else -> R.drawable.ic_settings_sliders
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        shape = RoundedCornerShape(6.dp),
+        color = if (selected) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
+    ) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp)
+            .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(3.dp).height(24.dp)) {
+                if (selected) Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(2.dp), color = colors.primary) {}
+            }
+            Spacer(Modifier.width(if (narrow) 4.dp else 12.dp))
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(if (narrow) 16.dp else 20.dp))
+            Spacer(Modifier.width(if (narrow) 4.dp else 10.dp))
+            Text(name, Modifier.weight(1f).padding(end = 4.dp),
+                style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
