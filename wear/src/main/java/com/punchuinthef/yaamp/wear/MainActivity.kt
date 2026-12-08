@@ -220,13 +220,22 @@ private fun MusicScreen() {
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     item { Text(selectedAlbum?.second ?: "All songs", style = MaterialTheme.typography.title2, textAlign = TextAlign.Center) }
                     if (nativeTest) item {
-                        Text("MediaPlayer benchmark", textAlign = TextAlign.Center)
-                        Text(nativeStatus, textAlign = TextAlign.Center)
-                        Chip(label = { Text("Stop test") }, onClick = {
-                            nativePlayer?.release()
-                            nativePlayer = null
-                            nativeStatus = "Stopped"
-                        })
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("MediaPlayer benchmark", textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.caption1)
+                            if (nativeStatus.isNotEmpty()) Text(nativeStatus, textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.caption2, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                            Chip(label = { Text("Stop test") }, onClick = {
+                                nativePlayer?.release()
+                                nativePlayer = null
+                                nativeStatus = "Stopped"
+                            })
+                        }
                     }
                     if (loading) item { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
                     if (!loading && visibleTracks.isEmpty()) item { Text("No music found on this watch.", textAlign = TextAlign.Center) }
