@@ -22,7 +22,7 @@ import com.punchuinthef.yaamp.artwork.Artwork
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun ArtworkQueuePager(uri: Uri?, controller: MediaController, revision: Int) {
+fun ArtworkQueuePager(uri: Uri?, controller: MediaController, revision: Int, maxArtworkSize: Int = 360) {
     val pager = rememberPagerState(pageCount = { 2 })
     val upcoming = remember(controller, revision) {
         val timeline = controller.currentTimeline
@@ -41,7 +41,7 @@ fun ArtworkQueuePager(uri: Uri?, controller: MediaController, revision: Int) {
         indices.map { controller.getMediaItemAt(it) }
     }
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val size = minOf(maxWidth.value.toInt(), 360).coerceAtLeast(1)
+        val size = minOf(maxWidth.value.toInt(), maxArtworkSize).coerceAtLeast(1)
         HorizontalPager(state = pager, modifier = Modifier.size(size.dp)) { page ->
             if (page == 0) {
                 Artwork(uri, size, resolution = 1024, shape = RoundedCornerShape(32.dp))
