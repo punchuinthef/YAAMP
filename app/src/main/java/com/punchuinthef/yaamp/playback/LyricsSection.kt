@@ -146,9 +146,17 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
             Column(Modifier.fillMaxSize().padding(20.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Lyrics", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = requestRefresh) { Text("Refresh lyrics", color = LocalContentColor.current) }
+                    Box {
+                        TextButton(onClick = { menuOpen = true }) { Text("⋮", color = LocalContentColor.current) }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(text = { Text("Refresh lyrics") }, onClick = {
+                                menuOpen = false
+                                requestRefresh()
+                            })
+                        }
+                    }
                 }
-                SyncedLyricsList(uri, found?.document, positionMs, activeIndex, Modifier.weight(1f))
+                SyncedLyricsList(uri, found?.document, positionMs, activeIndex, Modifier.weight(1f), inline = true)
             }
         }
         return
@@ -159,7 +167,15 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (canOpen) "Lyrics preview" else "Lyrics", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (directory != null && accessible == true && !canOpen) {
-                    TextButton(onClick = { requestRefresh() }) { Text("Refresh lyrics") }
+                    if (inline) { Box {
+                        TextButton(onClick = { menuOpen = true }) { Text("⋮", color = LocalContentColor.current) }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(text = { Text("Refresh lyrics") }, onClick = {
+                                menuOpen = false
+                                requestRefresh()
+                            })
+                        }
+                    } } else TextButton(onClick = { requestRefresh() }) { Text("Refresh lyrics") }
                 }
             }
             if (directory == null) {
@@ -192,8 +208,8 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                 if (scanFailed || showLoading) Text(if (scanFailed) "Unable to scan lyrics folder." else if (scanning) "Scanning lyrics folder…" else "Loading lyrics…")
             } else when (val state = result) {
                 LyricsPreview.Loading -> { if (showLoading) Text("Loading lyrics…") }
-                LyricsPreview.Missing -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LyricsPreview.Missing -> Column(Modifier.fillMaxWidth().then(if (inline) Modifier.weight(1f) else Modifier).padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = if (inline) Arrangement.spacedBy(12.dp, Alignment.CenterVertically) else Arrangement.spacedBy(12.dp)) {
                     Text("Uh oh! No lyrics file detected!", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                     Text("Supported file types include LRC and TXT.", textAlign = TextAlign.Center)
                 }
@@ -242,7 +258,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
 }
 
 @Composable
-private fun SyncedLyricsList(uri: Uri?, document: LrcDocument?, positionMs: Long, activeIndex: Int, modifier: Modifier) {
+private fun SyncedLyricsList(uri: Uri?, document: LrcDocument?, positionMs: Long, activeIndex: Int, modifier: Modifier, inline: Boolean = false) {
                     key(uri) {
                         val timed = remember(document) { document?.lines?.any { it.timeMs != null && it.text.isNotBlank() } == true }
                         val visibleLines = remember(document) {
@@ -253,8 +269,10 @@ private fun SyncedLyricsList(uri: Uri?, document: LrcDocument?, positionMs: Long
                         }
                         val listState = rememberLazyListState()
                         BoxWithConstraints(modifier.fillMaxWidth()) {
-                            val topPadding = if (timed) maxHeight * 0.30f else 24.dp
-                            val bottomPadding = if (timed) maxHeight * 0.70f else 24.dp
+                            val anchor = if (inline) 0.15f else 0.30f
+                            val topPadding = if (timed) maxHeight * anchor else 24.dp
+                            val bottomPadding = if (timed) maxHeight * (1f - anchor) else 24.dp
+                            val fontSize = if (inline) (maxWidth.value / 13f).coerceIn(18f, 28f) else 28f
                             LaunchedEffect(document, timed, target) {
                                 if (timed && target >= 0) {
                                     listState.animateScrollToItem(target)
@@ -262,7 +280,7 @@ private fun SyncedLyricsList(uri: Uri?, document: LrcDocument?, positionMs: Long
                             }
                             LazyColumn(Modifier.fillMaxSize(), state = listState,
                                 contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                verticalArrangement = Arrangement.spacedBy(if (inline) 12.dp else 16.dp)) {
                             itemsIndexed(visibleLines) { _, entry ->
                                 val index = entry.index
                                 val line = entry.value
@@ -274,7 +292,7 @@ private fun SyncedLyricsList(uri: Uri?, document: LrcDocument?, positionMs: Long
                                     else -> 0.6f
                                 }
                                 Text(line.text,
-                                    style = if (timed) MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 36.sp)
+                                    style = if (timed) MaterialTheme.typography.headlineSmall.copy(fontSize = fontSize.sp, lineHeight = (fontSize * 36f / 28f).sp)
                                         else MaterialTheme.typography.headlineSmall,
                                     color = LocalContentColor.current.copy(alpha = LocalContentColor.current.alpha * alpha),
                                     fontWeight = when {
