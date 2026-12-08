@@ -184,13 +184,15 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
                 }
             }
         }
-    } else Column(modifier.fillMaxWidth().graphicsLayer { translationY = dragOffset }.verticalScroll(scroll).padding(8.dp)) {
+    } else BoxWithConstraints(modifier.fillMaxSize().graphicsLayer { translationY = dragOffset }.padding(8.dp)) {
+        val wide = maxWidth >= 600.dp && maxHeight >= 400.dp && !lyrics
+        Column(Modifier.fillMaxSize().then(if (wide) Modifier else Modifier.verticalScroll(scroll))) {
         Row(Modifier.fillMaxWidth().then(dragGesture), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Now Playing", style = MaterialTheme.typography.titleMedium)
             PlaybackIcon(R.drawable.ic_chevron_down, "Collapse", onCollapse)
         }
         val controls: @Composable () -> Unit = {
-        if (!lyrics) {
+        if (!lyrics && !wide) {
             Text(snapshot.title ?: "Playback", style = MaterialTheme.typography.headlineSmall,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(snapshot.artist.orEmpty(), style = MaterialTheme.typography.bodyMedium)
@@ -238,33 +240,61 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
         }
 
         }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (maxWidth >= 600.dp && !lyrics) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { ArtworkQueuePager(artworkUri, controller, revision) }
-                    Column(Modifier.weight(1f)) { controls() }
+        val lyricsPreview: @Composable () -> Unit = {
+            LyricsSection(artworkUri, snapshot.title.orEmpty(), snapshot.artist.orEmpty(), positionMs = position) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    PlaybackIcon(R.drawable.ic_skip_back, "Previous", { controller.seekToPrevious() })
+                    PlaybackIcon(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play,
+                        if (snapshot.playing) "Pause" else "Play", togglePlay)
+                    PlaybackIcon(R.drawable.ic_skip_forward, "Next", { controller.seekToNextMediaItem() }, enabled = snapshot.next)
                 }
-            } else {
-                Column(Modifier.fillMaxWidth()) {
-                    if (!lyrics) {
-                        ArtworkQueuePager(artworkUri, controller, revision)
-                        Spacer(Modifier.height(16.dp))
+            }
+        }
+        if (wide) {
+            Row(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        val artworkSize = minOf(maxWidth.value, maxHeight.value).toInt().coerceAtLeast(1)
+                        ArtworkQueuePager(artworkUri, controller, revision, maxArtworkSize = artworkSize)
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Text(snapshot.title ?: "Playback", style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(snapshot.artist.orEmpty(), style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.TopCenter) { lyricsPreview() }
+                    Spacer(Modifier.height(12.dp))
                     controls()
                 }
             }
-        }
-        Spacer(Modifier.height(20.dp))
-        LyricsSection(artworkUri, snapshot.title.orEmpty(), snapshot.artist.orEmpty(), positionMs = position) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                PlaybackIcon(R.drawable.ic_skip_back, "Previous", { controller.seekToPrevious() })
-                PlaybackIcon(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play,
-                    if (snapshot.playing) "Pause" else "Play", togglePlay)
-                PlaybackIcon(R.drawable.ic_skip_forward, "Next", { controller.seekToNextMediaItem() }, enabled = snapshot.next)
+        } else {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 600.dp && !lyrics) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { ArtworkQueuePager(artworkUri, controller, revision) }
+                        Column(Modifier.weight(1f)) { controls() }
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (!lyrics) {
+                            ArtworkQueuePager(artworkUri, controller, revision)
+                            Spacer(Modifier.height(16.dp))
+                        }
+                        controls()
+                    }
+                }
             }
+            Spacer(Modifier.height(20.dp))
+            lyricsPreview()
+            Spacer(Modifier.height(16.dp))
         }
-        Spacer(Modifier.height(16.dp))
+        }
+
     }
 }
 
