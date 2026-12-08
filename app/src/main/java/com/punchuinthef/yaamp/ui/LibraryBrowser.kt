@@ -203,7 +203,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                     val item = siblings[index]
                     Column(Modifier.fillMaxSize()) {
                         Text(item.name, style = MaterialTheme.typography.titleMedium)
-                        LazyColumn(Modifier.weight(1f)) {
+                        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
                             items(item.tracks, key = { it.id }) { track ->
                                 ActionTrackRow(track, store, canPlay, selecting && item.id == albumId,
                                     item.id == albumId && track.id in chosen, { toggle(track.id) },
@@ -242,7 +242,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
         key(pageTab) {
             if (pageTab == 2) {
                 AlbumGrid(albums, Modifier.weight(1f)) { setAlbum(pageTab, it.id) }
-            } else LazyColumn(Modifier.weight(1f)) {
+            } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
                 if (pageTab == 1) items(artists, key = { it.id }) { group ->
                     GroupRow(group.name, "${group.tracks.size} tracks", artistPlaceholder = true) { setArtist(group.id) }
                 } else items(tracks, key = { it.id }) { ActionTrackRow(it, store, canPlay, selecting, it.id in chosen, { toggle(it.id) }, { selecting = true; chosen = arrayListOf(it.id) }, { onPlay(tracks, it) }, onQueue, onAlbum = { openAlbum(it) }, onArtist = { openArtist(it) }) }
