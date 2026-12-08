@@ -25,7 +25,8 @@ class WatchPlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this).build()
-        Log.d("YAAMPPlayback", "W003B.3 default buffering; pipeline diagnostics enabled")
+        player.setPreloadConfiguration(ExoPlayer.PreloadConfiguration(1_000_000L))
+        Log.d("YAAMPPlayback", "W003B.7 next-item preload target=1000ms; default buffering")
         player.addAnalyticsListener(object : AnalyticsListener {
             private fun trace(event: AnalyticsListener.EventTime, message: String) {
                 Log.d("YAAMPPlayback", "pipeline $message window=${event.windowIndex} eventT=${event.realtimeMs} callbackT=${SystemClock.elapsedRealtime()}")
