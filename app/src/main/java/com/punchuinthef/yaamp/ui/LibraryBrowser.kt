@@ -24,6 +24,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import com.punchuinthef.yaamp.library.*
 import java.util.Locale
@@ -75,32 +79,62 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     val headerState = rememberDraggableState { delta -> headerDrag += delta }
     val desktop = currentInterfaceMode() == InterfaceMode.DESKTOP
     val sections = listOf(1 to "Artists", 2 to "Albums", 0 to "Songs", 3 to "Playlists", 4 to "Settings")
-    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+    val menuIconColor = MaterialTheme.colorScheme.onSurface
     fun navigate(index: Int) {
         cancel()
         coroutineScope.launch { if (desktop) pager.scrollToPage(tabOrder.indexOf(index)) else pager.animateScrollToPage(tabOrder.indexOf(index)) }
     }
-    Row(modifier) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val navigationEnabled = !(tab == 3 && playlistEditing)
+    LaunchedEffect(navigationEnabled) { if (!navigationEnabled) menuOpen = false }
+    Column(modifier.fillMaxHeight()) {
         if (desktop) {
-            Surface(Modifier.width(if (narrow) 112.dp else 200.dp).fillMaxHeight(), color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
-                    Text("YAAMP", Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                        style = if (narrow) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(12.dp))
-                    Text("Library", Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    sections.filter { it.first != 4 }.forEach { (index, name) ->
-                        DesktopNavigationItem(index, name, tab == index, narrow, !(tab == 3 && playlistEditing)) { navigate(index) }
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    IconButton(onClick = { menuOpen = !menuOpen }, enabled = navigationEnabled) {
+                        androidx.compose.foundation.Canvas(Modifier.size(24.dp).semantics {
+                            contentDescription = if (menuOpen) "Close navigation menu" else "Open navigation menu"
+                        }) {
+                            val stroke = 2.dp.toPx()
+                            val left = size.width * .18f
+                            val right = size.width * .82f
+                            val top = size.height * .25f
+                            val bottom = size.height * .75f
+                            if (menuOpen) {
+                                drawLine(menuIconColor, Offset(left, top), Offset(right, bottom), stroke, StrokeCap.Round)
+                                drawLine(menuIconColor, Offset(right, top), Offset(left, bottom), stroke, StrokeCap.Round)
+                            } else {
+                                listOf(top, size.height / 2, bottom).forEach { y ->
+                                    drawLine(menuIconColor, Offset(left, y), Offset(right, y), stroke, StrokeCap.Round)
+                                }
+                            }
+                        }
                     }
-                    Spacer(Modifier.weight(1f))
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    DesktopNavigationItem(4, "Settings", tab == 4, narrow, !(tab == 3 && playlistEditing)) { navigate(4) }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
+                        modifier = Modifier.width(224.dp), shape = RoundedCornerShape(20.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 3.dp, shadowElevation = 8.dp) {
+                        Column(Modifier.padding(horizontal = 8.dp)) {
+                            sections.filter { it.first != 4 }.forEach { (index, name) ->
+                                DesktopNavigationItem(index, name, tab == index, false, navigationEnabled) {
+                                    menuOpen = false
+                                    navigate(index)
+                                }
+                            }
+                            HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                            DesktopNavigationItem(4, "Settings", tab == 4, false, navigationEnabled) {
+                                menuOpen = false
+                                navigate(4)
+                            }
+                        }
+                    }
                 }
+                Text("YAAMP", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.width(12.dp))
+                Text(sections.first { it.first == tab }.second,
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            VerticalDivider()
         }
-        Column(Modifier.weight(1f).fillMaxHeight()) {
         if (!desktop) {
         Box(Modifier.fillMaxWidth().height(24.dp).draggable(
             state = headerState, orientation = Orientation.Horizontal,
@@ -217,7 +251,6 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             }
             }
         }
-    }
     }
 }
 
