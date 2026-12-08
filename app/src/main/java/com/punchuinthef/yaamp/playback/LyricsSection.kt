@@ -52,7 +52,7 @@ internal sealed interface LyricsPreview {
 }
 
 @Composable
-fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", positionMs: Long = 0L, playbackControls: @Composable () -> Unit = {}) {
+fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", positionMs: Long = 0L, inline: Boolean = false, playbackControls: @Composable () -> Unit = {}) {
     var fullLyrics by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current.applicationContext
@@ -140,9 +140,22 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
     val found = (result as? LyricsPreview.Found)?.takeIf { it.trackUri == uri }
     val activeIndex = found?.document?.activeLineIndex(positionMs) ?: -1
     val canOpen = directory != null && accessible == true && index != null && found != null
-    Surface(onClick = { fullLyrics = true }, enabled = canOpen, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = tint,
+    if (inline && canOpen) {
+        Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(24.dp), color = tint,
+            contentColor = if (tint == fallback) MaterialTheme.colorScheme.onSurfaceVariant else Color.White) {
+            Column(Modifier.fillMaxSize().padding(20.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Lyrics", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = requestRefresh) { Text("Refresh lyrics", color = LocalContentColor.current) }
+                }
+                SyncedLyricsList(uri, found?.document, positionMs, activeIndex, Modifier.weight(1f))
+            }
+        }
+        return
+    }
+    Surface(onClick = { fullLyrics = true }, enabled = canOpen && !inline, modifier = if (inline) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = tint,
         contentColor = if (tint == fallback) MaterialTheme.colorScheme.onSurfaceVariant else Color.White) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.then(if (inline) Modifier.fillMaxSize() else Modifier).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (canOpen) "Lyrics preview" else "Lyrics", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (directory != null && accessible == true && !canOpen) {
@@ -197,7 +210,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
             }
         }
     }
-    if (fullLyrics) {
+    if (fullLyrics && !inline) {
         Dialog(onDismissRequest = { fullLyrics = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize(), color = tint,
@@ -220,8 +233,17 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                     }
                     Text(trackTitle, style = MaterialTheme.typography.headlineSmall)
                     Text(artist, style = MaterialTheme.typography.bodyMedium)
+                    SyncedLyricsList(uri, found?.document, positionMs, activeIndex, Modifier.weight(1f))
+                    playbackControls()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncedLyricsList(uri: Uri?, document: LrcDocument?, positionMs: Long, activeIndex: Int, modifier: Modifier) {
                     key(uri) {
-                        val document = found?.document
                         val timed = remember(document) { document?.lines?.any { it.timeMs != null && it.text.isNotBlank() } == true }
                         val visibleLines = remember(document) {
                             document?.lines?.withIndex()?.filter { it.value.text.isNotBlank() }.orEmpty()
@@ -230,7 +252,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                             visibleLines.indexOfFirst { it.index == activeIndex }
                         }
                         val listState = rememberLazyListState()
-                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        BoxWithConstraints(modifier.fillMaxWidth()) {
                             val topPadding = if (timed) maxHeight * 0.30f else 24.dp
                             val bottomPadding = if (timed) maxHeight * 0.70f else 24.dp
                             LaunchedEffect(document, timed, target) {
@@ -241,7 +263,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                             LazyColumn(Modifier.fillMaxSize(), state = listState,
                                 contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
                                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            if (canOpen && found != null) itemsIndexed(visibleLines) { _, entry ->
+                            itemsIndexed(visibleLines) { _, entry ->
                                 val index = entry.index
                                 val line = entry.value
                                 val alpha = when {
@@ -260,25 +282,10 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                                         index == activeIndex -> FontWeight.Bold
                                         else -> FontWeight.Medium
                                     })
-                            } else item {
-                                Text(when {
-                                    directory == null -> "Lyrics not set up!"
-                                    accessible == false -> "Uh oh! Your lyrics folder is no longer accessible!"
-                                    index == null || result == LyricsPreview.Loading -> if (scanFailed) "Unable to scan lyrics folder." else if (scanning) "Scanning lyrics folder…" else "Loading lyrics…"
-                                    result == LyricsPreview.Missing -> "Uh oh! No lyrics file detected!\nSupported file types include LRC and TXT."
-                                    result == LyricsPreview.Ambiguous -> "Multiple matching lyrics files found."
-                                    result == LyricsPreview.TooLarge -> "Lyrics file is too large to display."
-                                    else -> "Unable to read lyrics."
-                                })
                             }
                         }
                         }
                     }
-                    playbackControls()
-                }
-            }
-        }
-    }
 }
 
 private fun lyricsKey(name: String): String = name.substringBeforeLast('.').lowercase(Locale.ROOT)
