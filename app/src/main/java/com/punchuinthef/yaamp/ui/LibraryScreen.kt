@@ -19,11 +19,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+
 import androidx.core.content.ContextCompat
 import com.punchuinthef.yaamp.library.MusicRepository
 import com.punchuinthef.yaamp.library.Track
 import kotlinx.coroutines.CancellationException
 import java.util.Locale
+
+internal val LocalMediaPillInset = compositionLocalOf { 0.dp }
 
 @Composable
 fun LibraryScreen(modifier: Modifier = Modifier) {
@@ -57,8 +62,10 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
     }
     var page by rememberSaveable { mutableIntStateOf(0) }
     fun collapse() { page = 0 }
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+    var pillHeight by remember { mutableIntStateOf(0) }
+    val pillInset = with(LocalDensity.current) { pillHeight.toDp() }
+    Box(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        CompositionLocalProvider(LocalMediaPillInset provides pillInset) {
         Column(Modifier.fillMaxSize()) {
         if (currentInterfaceMode() != InterfaceMode.DESKTOP || !granted || (tracks.isEmpty() && (loading || error != null)))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -81,13 +88,14 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
             }
         }
         }
+        }
         if (page != 0) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             PlaybackControls(controller, true, false, { page = 1 },
                 {}, { collapse() }, Modifier.fillMaxSize())
         }
+        if (page == 0) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { pillHeight = it.height }) {
+            PlaybackControls(controller, false, false, { page = 1 }, {}, { collapse() })
         }
-        if (page == 0) PlaybackControls(controller, false, false, { page = 1 },
-            {}, { collapse() })
     }
     BackHandler(page != 0) { collapse() }
 }
