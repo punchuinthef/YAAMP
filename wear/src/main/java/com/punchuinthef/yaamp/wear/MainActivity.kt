@@ -52,6 +52,24 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MusicScreen() {
     val context = LocalContext.current
+    var nativeTest by remember { mutableStateOf(false) }
+    var nativePlayer by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+    var nativeStatus by remember { mutableStateOf("") }
+    DisposableEffect(Unit) {
+        onDispose { nativePlayer?.release(); nativePlayer = null }
+    }
+    androidx.compose.runtime.DisposableEffect(context) {
+        val owner = context as? ComponentActivity
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                nativePlayer?.release()
+                nativePlayer = null
+                nativeStatus = ""
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
     var controller by remember { mutableStateOf<MediaController?>(null) }
     var currentArtist by remember { mutableStateOf("") }
     var playing by remember { mutableStateOf(false) }
@@ -165,6 +183,13 @@ private fun MusicScreen() {
                         item { Text("If denied permanently, enable access in system settings.", textAlign = TextAlign.Center) }
                     } else {
                         if (category == "Library") {
+                            item { Chip(label = { Text(if (nativeTest) "Engine: MediaPlayer" else "Engine: ExoPlayer") }, onClick = {
+                                controller?.stop()
+                                nativePlayer?.release()
+                                nativePlayer = null
+                                nativeStatus = ""
+                                nativeTest = !nativeTest
+                            }) }
                             item { LibraryEntry("Artists", "${artists.size} artists") { browse("Artists") } }
                             item { LibraryEntry("Albums", "${albums.size} albums") { browse("Albums") } }
                             item { LibraryEntry("All songs", "${tracks.size} songs") { openTracks(null) } }
@@ -194,12 +219,70 @@ private fun MusicScreen() {
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     item { Text(selectedAlbum?.second ?: "All songs", style = MaterialTheme.typography.title2, textAlign = TextAlign.Center) }
+                    if (nativeTest) item {
+                        Text("MediaPlayer benchmark", textAlign = TextAlign.Center)
+                        Text(nativeStatus, textAlign = TextAlign.Center)
+                        Chip(label = { Text("Stop test") }, onClick = {
+                            nativePlayer?.release()
+                            nativePlayer = null
+                            nativeStatus = "Stopped"
+                        })
+                    }
                     if (loading) item { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
                     if (!loading && visibleTracks.isEmpty()) item { Text("No music found on this watch.", textAlign = TextAlign.Center) }
                     items(visibleTracks.size) { index ->
                         val track = visibleTracks[index]
                         Column(Modifier.fillMaxWidth().clickable(enabled = controller != null && queueItems.size == visibleTracks.size && queueItems.getOrNull(index)?.mediaId == track.uri.toString()) {
-                            controller?.let { player ->
+                            if (nativeTest) {
+                                controller?.stop()
+                                nativePlayer?.release()
+                                nativePlayer = null
+                                val started = SystemClock.elapsedRealtime()
+                                val p = android.media.MediaPlayer()
+                                nativePlayer = p
+                                nativeStatus = "Preparing…"
+                                Log.d("YAAMPNative", "select t=$started")
+                                try {
+                                    p.setAudioAttributes(android.media.AudioAttributes.Builder()
+                                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                                    p.setDataSource(context, track.uri)
+                                    p.setOnPreparedListener { ready ->
+                                        if (nativePlayer === ready) {
+                                            Log.d("YAAMPNative", "prepared elapsed=${SystemClock.elapsedRealtime()-started}ms")
+                                            try {
+                                                ready.start()
+                                                nativeStatus = "Playing: " + track.title
+                                                Log.d("YAAMPNative", "start returned elapsed=${SystemClock.elapsedRealtime()-started}ms")
+                                            } catch (_: Exception) {
+                                                nativeStatus = "Start failed"
+                                                ready.release()
+                                                nativePlayer = null
+                                            }
+                                        }
+                                    }
+                                    p.setOnCompletionListener { finished ->
+                                        if (nativePlayer === finished) {
+                                            finished.release()
+                                            nativePlayer = null
+                                            nativeStatus = "Finished"
+                                        }
+                                    }
+                                    p.setOnErrorListener { failed, what, extra ->
+                                        if (nativePlayer === failed) {
+                                            nativeStatus = "Error: $what / $extra"
+                                            failed.release()
+                                            nativePlayer = null
+                                        }
+                                        true
+                                    }
+                                    p.prepareAsync()
+                                } catch (_: Exception) {
+                                    p.release()
+                                    nativePlayer = null
+                                    nativeStatus = "Unable to play"
+                                }
+                            } else controller?.let { player ->
                                 playbackError = null
                                 val started = SystemClock.elapsedRealtime()
                                 Log.d("YAAMPPlayback", "select t=$started index=$index count=${queueItems.size}")
