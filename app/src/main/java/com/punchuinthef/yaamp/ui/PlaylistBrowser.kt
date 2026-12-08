@@ -80,7 +80,7 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
                     DropdownMenuItem(text = { Text("Import M3U") }, enabled = !busy, onClick = { menuOpen = false; importer.launch(arrayOf("*/*")) })
                 }
             }
-            LazyColumn {
+            LazyColumn(contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
                 items(playlists, key = { it.id }) { p ->
                     ListItem(modifier = Modifier.clickable(interactionSource = null, indication = null) { selected = p.id },
                         headlineContent = { Text(p.name) },
@@ -138,7 +138,7 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
                         Text(pagePlaylist.name, style = MaterialTheme.typography.titleLarge)
                         Text("${pageSongs.size} tracks")
                         if (pageSongs.size != pagePlaylist.tracks.size) Text("Some saved tracks are unavailable.")
-            LazyColumn(Modifier.weight(1f)) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
                 items(pageSongs, key = { it.id }) { track ->
                     if (reorder) {
                         val position = pagePlaylist.tracks.indexOf(track.id)
