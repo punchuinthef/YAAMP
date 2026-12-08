@@ -91,7 +91,7 @@ fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier, onRebuil
         }
     }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+    Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = LocalMediaPillInset.current).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
         Text("Appearance", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
