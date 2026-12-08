@@ -60,6 +60,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
         Column(Modifier.fillMaxSize()) {
+        if (currentInterfaceMode() != InterfaceMode.DESKTOP || !granted || (tracks.isEmpty() && (loading || error != null)))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text("YAAMP", style = MaterialTheme.typography.headlineMedium)
