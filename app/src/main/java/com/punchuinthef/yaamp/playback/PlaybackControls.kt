@@ -5,6 +5,7 @@ import com.punchuinthef.yaamp.ui.rememberMediaPillRight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -175,10 +176,13 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
     }
     if (!expanded && !lyrics) {
         val alignRight = rememberMediaPillRight(LocalContext.current)
-        BoxWithConstraints(modifier.fillMaxWidth().padding(vertical = 8.dp),
+        BoxWithConstraints(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
             contentAlignment = if (alignRight) Alignment.CenterEnd else Alignment.CenterStart) {
             val pillWidth = if (maxWidth >= 600.dp) maxWidth * 0.48f else maxWidth
-            Surface(Modifier.width(pillWidth), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            Surface(Modifier.width(pillWidth), shape = RoundedCornerShape(32.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 8.dp) {
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clickable(interactionSource = null, indication = null, onClick = onExpand), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
