@@ -9,6 +9,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import android.content.ComponentName
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
@@ -114,7 +116,15 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
         controller.addListener(listener)
         onDispose { controller.removeListener(listener) }
     }
-    LaunchedEffect(controller, expanded, lyrics) {
+    val lifecycle = (LocalContext.current as? androidx.lifecycle.LifecycleOwner)?.lifecycle
+    var foreground by remember(lifecycle) { mutableStateOf(lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ -> foreground = lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true }
+        lifecycle?.addObserver(observer)
+        onDispose { lifecycle?.removeObserver(observer) }
+    }
+    LaunchedEffect(controller, expanded, lyrics, foreground) {
+        if (!foreground) return@LaunchedEffect
         while (true) {
             if (!dragging) position = controller.currentPosition
             kotlinx.coroutines.delay(if (expanded || lyrics) 100 else 500)
@@ -241,7 +251,7 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
 
         }
         val lyricsPreview: @Composable () -> Unit = {
-            LyricsSection(artworkUri, snapshot.title.orEmpty(), snapshot.artist.orEmpty(), positionMs = position) {
+            if (foreground) LyricsSection(artworkUri, snapshot.title.orEmpty(), snapshot.artist.orEmpty(), positionMs = position, inline = wide) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     PlaybackIcon(R.drawable.ic_skip_back, "Previous", { controller.seekToPrevious() })
                     PlaybackIcon(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play,
@@ -253,19 +263,19 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
         if (wide) {
             Row(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        val artworkSize = minOf(maxWidth.value, maxHeight.value).toInt().coerceAtLeast(1)
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    val artworkSize = minOf(maxWidth.value, (maxHeight - 100.dp).value).toInt().coerceAtLeast(1)
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         ArtworkQueuePager(artworkUri, controller, revision, maxArtworkSize = artworkSize)
+                        Spacer(Modifier.height(12.dp))
+                        Text(snapshot.title ?: "Playback", style = MaterialTheme.typography.headlineSmall,
+                            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(snapshot.artist.orEmpty(), style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Text(snapshot.title ?: "Playback", style = MaterialTheme.typography.headlineSmall,
-                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(snapshot.artist.orEmpty(), style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    Box(Modifier.weight(1f).fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter) { lyricsPreview() }
                     Spacer(Modifier.height(12.dp))
                     controls()
