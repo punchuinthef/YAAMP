@@ -43,7 +43,7 @@ fun AlbumGrid(albums: List<AlbumGroup>, modifier: Modifier = Modifier, onAlbum: 
                 LazyVerticalGrid(columns = GridCells.Fixed(columns),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
-                    contentPadding = PaddingValues(bottom = 16.dp)) {
+                    contentPadding = PaddingValues(bottom = 16.dp + LocalMediaPillInset.current)) {
                     items(sorted, key = { it.id }) { group ->
                         Column(Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) { onAlbum(group) },
                             horizontalAlignment = Alignment.CenterHorizontally) {
