@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -167,6 +168,8 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             userScrollEnabled = !desktop && !selecting && artistId == null && albumId == null && !(tab == 3 && playlistDetail)) { page ->
             val pageTab = tabOrder[page]
             pageStates.SaveableStateProvider(pageTab) {
+            // Keep the root list state alive while a detail screen replaces its content.
+            val rootListState = rememberLazyListState()
             Column(Modifier.fillMaxSize()) pageContent@{
         if (pageTab == 4) {
             SettingsScreen(onRescan, Modifier.weight(1f), onRebuild)
@@ -242,7 +245,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
         key(pageTab) {
             if (pageTab == 2) {
                 AlbumGrid(albums, Modifier.weight(1f)) { setAlbum(pageTab, it.id) }
-            } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
+            } else LazyColumn(Modifier.weight(1f), state = rootListState, contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
                 if (pageTab == 1) items(artists, key = { it.id }) { group ->
                     GroupRow(group.name, "${group.tracks.size} tracks", artistPlaceholder = true) { setArtist(group.id) }
                 } else items(tracks, key = { it.id }) { ActionTrackRow(it, store, canPlay, selecting, it.id in chosen, { toggle(it.id) }, { selecting = true; chosen = arrayListOf(it.id) }, { onPlay(tracks, it) }, onQueue, onAlbum = { openAlbum(it) }, onArtist = { openArtist(it) }) }
