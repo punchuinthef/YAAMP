@@ -45,8 +45,22 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     val context = LocalContext.current.applicationContext
     val store = remember(context) { PlaylistStore(context) }
     val tabOrder = listOf(1, 2, 0, 3, 4)
-    val pager = rememberPagerState(initialPage = 2) { tabOrder.size }
+    val navigationPreferences = remember(context) {
+        context.getSharedPreferences("yaamp_navigation", android.content.Context.MODE_PRIVATE)
+    }
+    val initialTab = remember(navigationPreferences) {
+        navigationPreferences.getInt("last_library_tab", 0).takeIf { it in 0..3 } ?: 0
+    }
+    val pager = rememberPagerState(initialPage = tabOrder.indexOf(initialTab)) { tabOrder.size }
     val tab = tabOrder[pager.currentPage]
+    LaunchedEffect(pager, navigationPreferences) {
+        snapshotFlow { pager.settledPage }.collect { page ->
+            val settledTab = tabOrder[page]
+            if (settledTab != 4) {
+                navigationPreferences.edit().putInt("last_library_tab", settledTab).apply()
+            }
+        }
+    }
     val coroutineScope = rememberCoroutineScope()
     val pageStates = rememberSaveableStateHolder()
     var playlistDetail by remember { mutableStateOf(false) }
