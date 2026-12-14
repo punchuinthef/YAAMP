@@ -52,6 +52,15 @@ class PlaylistStore(context: Context) {
     fun addAll(id: String, tracks: List<Long>) = save(state.value.map {
         if (it.id == id) it.copy(tracks = (it.tracks + tracks).distinct()) else it
     })
+    fun paste(id: String, tracks: List<Long>, allowDuplicates: Boolean): Int {
+        val playlist = state.value.firstOrNull { it.id == id && it.id != LIKED } ?: return 0
+        val seen = playlist.tracks.toMutableSet()
+        val added = if (allowDuplicates) tracks else tracks.filter { seen.add(it) }
+        if (added.isNotEmpty()) save(state.value.map {
+            if (it.id == id) it.copy(tracks = it.tracks + added) else it
+        })
+        return added.size
+    }
     fun removeAll(id: String, tracks: List<Long>) {
         val ids = tracks.toSet()
         save(state.value.map { if (it.id == id) it.copy(tracks = it.tracks.filterNot { t -> t in ids }) else it })
