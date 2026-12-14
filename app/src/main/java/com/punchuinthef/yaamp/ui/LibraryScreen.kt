@@ -72,6 +72,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
     val pillInset = with(LocalDensity.current) { pillHeight.toDp() }
     var navigationRequest by remember { mutableStateOf<Pair<Int, Long>?>(null) }
     var navigationSequence by remember { mutableStateOf(0L) }
+    var selectionRequest by remember { mutableStateOf<Pair<PlaybackShortcut, Long>?>(null) }
     val shortcutFocus = remember { FocusRequester() }
     val shortcutModifier = if (BuildConfig.DESKTOP_EDITION) {
         Modifier.onPreviewKeyEvent { event ->
@@ -84,6 +85,12 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 val binding = ShortcutStore.read(context, it)
                 binding.key != 0 && binding == pressed
             } ?: return@onPreviewKeyEvent false
+            if (action == PlaybackShortcut.SELECT_ALL || action == PlaybackShortcut.COPY) {
+                if (page != 0) return@onPreviewKeyEvent false
+                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0)
+                    selectionRequest = action to ++navigationSequence
+                return@onPreviewKeyEvent true
+            }
             val destination = when (action) {
                 PlaybackShortcut.ARTISTS -> 1
                 PlaybackShortcut.ALBUMS -> 2
@@ -152,7 +159,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (error != null) Text(error.orEmpty())
                 if (tracks.isEmpty()) Text("No indexed music found.")
-                LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f), { songs, next -> controller?.enqueueTracks(songs, next) }, onRescan = { refresh++ }, onRebuild = { rebuild = true; refresh++ }, navigationRequest = navigationRequest)
+                LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f), { songs, next -> controller?.enqueueTracks(songs, next) }, onRescan = { refresh++ }, onRebuild = { rebuild = true; refresh++ }, navigationRequest = navigationRequest, selectionRequest = selectionRequest, onSelectionHandled = { selectionRequest = null })
             }
         }
         }
