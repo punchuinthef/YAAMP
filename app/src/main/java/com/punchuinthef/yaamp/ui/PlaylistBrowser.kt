@@ -28,8 +28,8 @@ import com.punchuinthef.yaamp.library.*
 import com.punchuinthef.yaamp.artwork.Artwork
 
 @Composable
-fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
-                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}, onEditingChanged: (Boolean) -> Unit = {}, createRequest: Long? = null, onCreateRequestHandled: () -> Unit = {}) {
+internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
+                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}, onEditingChanged: (Boolean) -> Unit = {}, createRequest: Long? = null, onCreateRequestHandled: () -> Unit = {}, selectionRequest: Pair<PlaybackShortcut, Long>? = null, onSelectionHandled: () -> Unit = {}, onCopy: (List<Long>) -> Unit = {}) {
     val playlists by store.playlists.collectAsState()
     val playlistListState = rememberLazyListState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -72,6 +72,21 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
     var selecting by rememberSaveable(selected) { mutableStateOf(false) }
     var chosen by rememberSaveable(selected) { mutableStateOf(arrayListOf<Long>()) }
     var actions by remember { mutableStateOf(false) }
+    LaunchedEffect(selectionRequest) {
+        if (selectionRequest != null) {
+            if (playlist != null && !reorder && !busy && !naming && !deleting) {
+                when (selectionRequest.first) {
+                    PlaybackShortcut.SELECT_ALL -> if (songs.isNotEmpty()) {
+                        selecting = true
+                        chosen = ArrayList(songs.map { it.id })
+                    }
+                    PlaybackShortcut.COPY -> if (chosen.isNotEmpty()) onCopy(songs.filter { it.id in chosen }.map { it.id })
+                    else -> Unit
+                }
+            }
+            onSelectionHandled()
+        }
+    }
     SideEffect { onEditingChanged(playlist != null && (selecting || reorder || busy || naming || deleting)) }
     DisposableEffect(Unit) { onDispose { onEditingChanged(false) } }
     fun cancel() { selecting = false; chosen = arrayListOf() }
