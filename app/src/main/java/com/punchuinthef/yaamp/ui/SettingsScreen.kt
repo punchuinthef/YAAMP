@@ -94,6 +94,10 @@ fun SettingsScreen(onRescan: () -> Unit, modifier: Modifier = Modifier, onRebuil
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = LocalMediaPillInset.current).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        if (com.punchuinthef.yaamp.BuildConfig.DESKTOP_EDITION) {
+            KeyboardShortcutSettings()
+            HorizontalDivider()
+        }
         Text("Appearance", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Text("Theme", style = MaterialTheme.typography.titleSmall)
         Column(Modifier.selectableGroup()) {
@@ -294,4 +298,100 @@ internal fun rememberMediaPillRight(context: Context): Boolean {
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     return right
+}
+
+
+internal enum class PlaybackShortcut(val label: String, val defaultKey: Int) {
+    PLAY_PAUSE("Play / Pause", android.view.KeyEvent.KEYCODE_SPACE),
+    NEXT("Next track", android.view.KeyEvent.KEYCODE_DPAD_RIGHT),
+    PREVIOUS("Previous track", android.view.KeyEvent.KEYCODE_DPAD_LEFT)
+}
+
+internal data class ShortcutBinding(val key: Int, val modifiers: Int) {
+    val label: String get() {
+        if (key == 0) return "Disabled"
+        val parts = mutableListOf<String>()
+        if (modifiers and 1 != 0) parts.add("Ctrl")
+        if (modifiers and 2 != 0) parts.add("Shift")
+        if (modifiers and 4 != 0) parts.add("Alt")
+        if (modifiers and 8 != 0) parts.add("Meta")
+        parts.add(android.view.KeyEvent.keyCodeToString(key).removePrefix("KEYCODE_").removePrefix("DPAD_"))
+        return parts.joinToString(" + ")
+    }
+}
+
+internal object ShortcutStore {
+    fun prefs(context: Context) = context.getSharedPreferences("yaamp_shortcuts", Context.MODE_PRIVATE)
+    fun default(action: PlaybackShortcut) = ShortcutBinding(action.defaultKey, 1)
+    fun read(context: Context, action: PlaybackShortcut): ShortcutBinding {
+        val p = prefs(context)
+        return ShortcutBinding(p.getInt(action.name + "_key", action.defaultKey), p.getInt(action.name + "_mods", 1))
+    }
+    fun save(context: Context, action: PlaybackShortcut, binding: ShortcutBinding) {
+        prefs(context).edit().putInt(action.name + "_key", binding.key)
+            .putInt(action.name + "_mods", binding.modifiers).apply()
+    }
+    fun reset(context: Context) { prefs(context).edit().clear().apply() }
+}
+
+@Composable
+private fun KeyboardShortcutSettings() {
+    val context = LocalContext.current
+    var revision by remember { mutableStateOf(0) }
+    var editing by remember { mutableStateOf<PlaybackShortcut?>(null) }
+    val bindings = remember(revision) { PlaybackShortcut.entries.associateWith { ShortcutStore.read(context, it) } }
+    Text("Keyboard shortcuts", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    Text("Some combinations are reserved by Android. Choose an alternative if a shortcut does not respond.", style = MaterialTheme.typography.bodySmall)
+    PlaybackShortcut.entries.forEach { action ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(action.label, Modifier.weight(1f))
+            TextButton(onClick = { editing = action }) { Text(bindings.getValue(action).label) }
+        }
+    }
+    TextButton(onClick = { ShortcutStore.reset(context); revision++ }) { Text("Reset all shortcuts") }
+    editing?.let { action ->
+        val original = bindings.getValue(action)
+        var keyCode by remember(action) { mutableStateOf(original.key) }
+        var modifiers by remember(action) { mutableStateOf(original.modifiers) }
+        var menu by remember(action) { mutableStateOf(false) }
+        val keys = listOf(0, android.view.KeyEvent.KEYCODE_SPACE,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+            android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN) +
+            (android.view.KeyEvent.KEYCODE_A..android.view.KeyEvent.KEYCODE_Z).toList() +
+            (android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9).toList() +
+            (android.view.KeyEvent.KEYCODE_F1..android.view.KeyEvent.KEYCODE_F12).toList()
+        val candidate = ShortcutBinding(keyCode, modifiers)
+        val conflict = keyCode != 0 && bindings.any { (other, binding) -> other != action && binding == candidate }
+        val unsafe = keyCode != 0 && modifiers and 13 == 0 && keyCode !in android.view.KeyEvent.KEYCODE_F1..android.view.KeyEvent.KEYCODE_F12
+        AlertDialog(onDismissRequest = { editing = null },
+            title = { Text(action.label) },
+            text = {
+                Column {
+                    Box {
+                        TextButton(onClick = { menu = true }) { Text("Key: " + ShortcutBinding(keyCode, 0).label) }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.heightIn(max = 280.dp)) {
+                            keys.forEach { code ->
+                                DropdownMenuItem(text = { Text(ShortcutBinding(code, 0).label) }, onClick = { keyCode = code; menu = false })
+                            }
+                        }
+                    }
+                    listOf("Ctrl" to 1, "Shift" to 2, "Alt" to 4, "Meta" to 8).forEach { (label, bit) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = modifiers and bit != 0, onCheckedChange = { checked ->
+                                modifiers = if (checked) modifiers or bit else modifiers and bit.inv()
+                            })
+                            Text(label)
+                        }
+                    }
+                    Text(candidate.label)
+                    if (conflict) Text("Already assigned to another action.", color = MaterialTheme.colorScheme.error)
+                    if (unsafe) Text("Use Ctrl, Alt or Meta with ordinary keys to avoid interfering with typing.", color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { val d = ShortcutStore.default(action); keyCode = d.key; modifiers = d.modifiers }) { Text("Restore default") }
+                }
+            },
+            confirmButton = { TextButton(enabled = !conflict && !unsafe, onClick = {
+                ShortcutStore.save(context, action, candidate); revision++; editing = null
+            }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
+    }
 }
