@@ -74,21 +74,27 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
     val shortcutModifier = if (BuildConfig.DESKTOP_EDITION) {
         Modifier.onPreviewKeyEvent { event ->
             val player = controller ?: return@onPreviewKeyEvent false
-            if (!event.isCtrlPressed || event.isAltPressed || event.isShiftPressed || event.isMetaPressed ||
-                player.mediaItemCount == 0) return@onPreviewKeyEvent false
-            if (event.key != Key.Spacebar && event.key != Key.DirectionRight && event.key != Key.DirectionLeft)
-                return@onPreviewKeyEvent false
+            if (player.mediaItemCount == 0) return@onPreviewKeyEvent false
+            val modifiers = (if (event.isCtrlPressed) 1 else 0) or
+                (if (event.isShiftPressed) 2 else 0) or
+                (if (event.isAltPressed) 4 else 0) or
+                (if (event.isMetaPressed) 8 else 0)
+            val pressed = ShortcutBinding(event.nativeKeyEvent.keyCode, modifiers)
+            val action = PlaybackShortcut.entries.firstOrNull {
+                val binding = ShortcutStore.read(context, it)
+                binding.key != 0 && binding == pressed
+            } ?: return@onPreviewKeyEvent false
             if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
-                when (event.key) {
-                    Key.Spacebar -> {
+                when (action) {
+                    PlaybackShortcut.PLAY_PAUSE -> {
                         if (player.playWhenReady) player.pause() else {
                             if (player.playbackState == Player.STATE_IDLE) player.prepare()
                             if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
                             player.play()
                         }
                     }
-                    Key.DirectionRight -> if (player.hasNextMediaItem()) player.seekToNextMediaItem()
-                    Key.DirectionLeft -> player.seekToPrevious()
+                    PlaybackShortcut.NEXT -> if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+                    PlaybackShortcut.PREVIOUS -> player.seekToPrevious()
                 }
             }
             true
