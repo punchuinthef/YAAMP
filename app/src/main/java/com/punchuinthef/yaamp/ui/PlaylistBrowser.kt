@@ -20,13 +20,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
 import com.punchuinthef.yaamp.library.*
 import com.punchuinthef.yaamp.artwork.Artwork
 
 @Composable
 fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
-                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}, onEditingChanged: (Boolean) -> Unit = {}) {
+                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}, onEditingChanged: (Boolean) -> Unit = {}, createRequest: Long? = null, onCreateRequestHandled: () -> Unit = {}) {
     val playlists by store.playlists.collectAsState()
     val playlistListState = rememberLazyListState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -74,6 +77,18 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
     fun cancel() { selecting = false; chosen = arrayListOf() }
     BackHandler(playlist != null) { if (selecting) cancel() else selected = null }
     var menuOpen by remember(selected) { mutableStateOf(false) }
+    LaunchedEffect(createRequest) {
+        if (createRequest != null) {
+            if (!busy && !naming && !deleting && imported == null && notice == null) {
+                cancel()
+                selected = null
+                menuOpen = false
+                name = ""
+                naming = true
+            }
+            onCreateRequestHandled()
+        }
+    }
     Column(modifier) {
         if (playlist == null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -178,14 +193,29 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
         AlertDialog(onDismissRequest = { notice = null }, title = { Text("Playlist files") },
             text = { Text(message) }, confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } })
     }
-    if (naming) AlertDialog(onDismissRequest = { naming = false },
+    if (naming) {
+        val nameFocus = remember { FocusRequester() }
+        val saveName = {
+            if (name.isNotBlank()) {
+                if (playlist == null) store.create(name) else store.rename(playlist.id, name)
+                naming = false
+            }
+        }
+        AlertDialog(onDismissRequest = { naming = false },
         title = { Text(if (playlist == null) "New playlist" else "Rename playlist") },
-        text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Name") }) },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
-            if (playlist == null) store.create(name) else store.rename(playlist.id, name)
-            naming = false
-        }) { Text("Save") } },
+        text = {
+            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Name") },
+                modifier = Modifier.focusRequester(nameFocus).onPreviewKeyEvent { event ->
+                    if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
+                        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) saveName()
+                        true
+                    } else false
+                })
+            LaunchedEffect(Unit) { if (com.punchuinthef.yaamp.BuildConfig.DESKTOP_EDITION) nameFocus.requestFocus() }
+        },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = saveName) { Text("Save") } },
         dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } })
+    }
     if (deleting && playlist != null) AlertDialog(onDismissRequest = { deleting = false },
         title = { Text("Delete ${playlist.name}?") },
         text = { Text("Your music files will not be deleted.") },
