@@ -101,8 +101,14 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     }
     var menuOpen by remember { mutableStateOf(false) }
     val navigationEnabled = !(tab == 3 && playlistEditing)
+    var createPlaylistRequest by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(navigationRequest) {
-        if (navigationEnabled) navigationRequest?.let { navigate(it.first) }
+        if (navigationEnabled) navigationRequest?.let {
+            if (it.first == 5) {
+                navigate(3)
+                createPlaylistRequest = it.second
+            } else navigate(it.first)
+        }
     }
     LaunchedEffect(navigationEnabled) { if (!navigationEnabled) menuOpen = false }
     Column(modifier.fillMaxHeight()) {
@@ -194,7 +200,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             return@pageContent
         }
         if (pageTab == 3) {
-            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it }, onEditingChanged = { playlistEditing = it })
+            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it }, onEditingChanged = { playlistEditing = it }, createRequest = if (tab == 3) createPlaylistRequest else null, onCreateRequestHandled = { createPlaylistRequest = null })
             return@pageContent
         }
         val artist = if (pageTab == 1) artists.firstOrNull { it.id == savedArtistId } else null
