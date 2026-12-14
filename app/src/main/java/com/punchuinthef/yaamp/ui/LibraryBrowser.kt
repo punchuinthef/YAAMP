@@ -41,7 +41,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onRescan: () -> Unit = {}, onRebuild: () -> Unit = onRescan) {
+fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onRescan: () -> Unit = {}, onRebuild: () -> Unit = onRescan, navigationRequest: Pair<Int, Long>? = null) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { PlaylistStore(context) }
     val tabOrder = listOf(1, 2, 0, 3, 4)
@@ -101,6 +101,9 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     }
     var menuOpen by remember { mutableStateOf(false) }
     val navigationEnabled = !(tab == 3 && playlistEditing)
+    LaunchedEffect(navigationRequest) {
+        if (navigationEnabled) navigationRequest?.let { navigate(it.first) }
+    }
     LaunchedEffect(navigationEnabled) { if (!navigationEnabled) menuOpen = false }
     Column(modifier.fillMaxHeight()) {
         if (desktop) {
