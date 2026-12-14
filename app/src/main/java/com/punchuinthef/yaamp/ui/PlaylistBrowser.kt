@@ -29,7 +29,7 @@ import com.punchuinthef.yaamp.artwork.Artwork
 
 @Composable
 internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
-                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}, onEditingChanged: (Boolean) -> Unit = {}, createRequest: Long? = null, onCreateRequestHandled: () -> Unit = {}, selectionRequest: Pair<PlaybackShortcut, Long>? = null, onSelectionHandled: () -> Unit = {}, onCopy: (List<Long>) -> Unit = {}) {
+                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}, onEditingChanged: (Boolean) -> Unit = {}, createRequest: Long? = null, onCreateRequestHandled: () -> Unit = {}, selectionRequest: Pair<PlaybackShortcut, Long>? = null, onSelectionHandled: () -> Unit = {}, onCopy: (List<Long>) -> Unit = {}, clipboardIds: List<Long> = emptyList()) {
     val playlists by store.playlists.collectAsState()
     val playlistListState = rememberLazyListState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -72,6 +72,12 @@ internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay:
     var selecting by rememberSaveable(selected) { mutableStateOf(false) }
     var chosen by rememberSaveable(selected) { mutableStateOf(arrayListOf<Long>()) }
     var actions by remember { mutableStateOf(false) }
+    var pendingPaste by remember { mutableStateOf<Pair<String, List<Long>>?>(null) }
+    fun paste(id: String, ids: List<Long>, allowDuplicates: Boolean) {
+        val count = store.paste(id, ids, allowDuplicates)
+        val message = if (count == 1) "1 song pasted" else "$count songs pasted"
+        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
     LaunchedEffect(selectionRequest) {
         if (selectionRequest != null) {
             if (playlist != null && !reorder && !busy && !naming && !deleting) {
@@ -81,6 +87,11 @@ internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay:
                         chosen = ArrayList(songs.map { it.id })
                     }
                     PlaybackShortcut.COPY -> if (chosen.isNotEmpty()) onCopy(songs.filter { it.id in chosen }.map { it.id })
+                    PlaybackShortcut.PASTE -> if (clipboardIds.isNotEmpty() && playlist.id != PlaylistStore.LIKED) {
+                        val seen = playlist.tracks.toMutableSet()
+                        if (clipboardIds.any { !seen.add(it) }) pendingPaste = playlist.id to clipboardIds.toList()
+                        else paste(playlist.id, clipboardIds, false)
+                    }
                     else -> Unit
                 }
             }
@@ -171,7 +182,8 @@ internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay:
                         Text("${pageSongs.size} tracks")
                         if (pageSongs.size != pagePlaylist.tracks.size) Text("Some saved tracks are unavailable.")
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
-                items(pageSongs, key = { it.id }) { track ->
+                items(pageSongs.size, key = { position -> position }) { rowIndex ->
+                    val track = pageSongs[rowIndex]
                     if (reorder) {
                         val position = pagePlaylist.tracks.indexOf(track.id)
                         ListItem(headlineContent = { Text(track.title) },
@@ -193,6 +205,18 @@ internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay:
                 }
             }
         }
+    }
+    pendingPaste?.let { (id, ids) ->
+        AlertDialog(onDismissRequest = { pendingPaste = null },
+            title = { Text("Duplicate songs") },
+            text = { Text("There are duplicate songs in this playlist. Are you sure you want to add these?") },
+            confirmButton = { TextButton(onClick = { paste(id, ids, true); pendingPaste = null }) { Text("Yes") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { pendingPaste = null }) { Text("No") }
+                    TextButton(onClick = { paste(id, ids, false); pendingPaste = null }) { Text("Only paste original songs") }
+                }
+            })
     }
     if (busy) LinearProgressIndicator()
     imported?.let { result ->
