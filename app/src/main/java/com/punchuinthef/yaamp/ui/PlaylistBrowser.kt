@@ -14,6 +14,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import kotlinx.coroutines.flow.collect
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,6 +28,7 @@ import com.punchuinthef.yaamp.artwork.Artwork
 fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
                     onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}, onEditingChanged: (Boolean) -> Unit = {}) {
     val playlists by store.playlists.collectAsState()
+    val playlistListState = rememberLazyListState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -80,7 +82,7 @@ fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
                     DropdownMenuItem(text = { Text("Import M3U") }, enabled = !busy, onClick = { menuOpen = false; importer.launch(arrayOf("*/*")) })
                 }
             }
-            LazyColumn(contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
+            LazyColumn(state = playlistListState, contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
                 items(playlists, key = { it.id }) { p ->
                     ListItem(modifier = Modifier.clickable(interactionSource = null, indication = null) { selected = p.id },
                         headlineContent = { Text(p.name) },
