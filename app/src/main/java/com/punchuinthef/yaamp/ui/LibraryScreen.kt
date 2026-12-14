@@ -70,11 +70,11 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
     fun collapse() { page = 0 }
     var pillHeight by remember { mutableIntStateOf(0) }
     val pillInset = with(LocalDensity.current) { pillHeight.toDp() }
+    var navigationRequest by remember { mutableStateOf<Pair<Int, Long>?>(null) }
+    var navigationSequence by remember { mutableStateOf(0L) }
     val shortcutFocus = remember { FocusRequester() }
     val shortcutModifier = if (BuildConfig.DESKTOP_EDITION) {
         Modifier.onPreviewKeyEvent { event ->
-            val player = controller ?: return@onPreviewKeyEvent false
-            if (player.mediaItemCount == 0) return@onPreviewKeyEvent false
             val modifiers = (if (event.isCtrlPressed) 1 else 0) or
                 (if (event.isShiftPressed) 2 else 0) or
                 (if (event.isAltPressed) 4 else 0) or
@@ -84,6 +84,25 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 val binding = ShortcutStore.read(context, it)
                 binding.key != 0 && binding == pressed
             } ?: return@onPreviewKeyEvent false
+            val destination = when (action) {
+                PlaybackShortcut.ARTISTS -> 1
+                PlaybackShortcut.ALBUMS -> 2
+                PlaybackShortcut.SONGS -> 0
+                PlaybackShortcut.PLAYLISTS -> 3
+                PlaybackShortcut.SETTINGS -> 4
+                else -> null
+            }
+            if (destination != null || action == PlaybackShortcut.PLAYER) {
+                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                    if (destination != null) {
+                        page = 0
+                        navigationRequest = destination to ++navigationSequence
+                    } else page = if (page == 0) 1 else 0
+                }
+                return@onPreviewKeyEvent true
+            }
+            val player = controller ?: return@onPreviewKeyEvent false
+            if (player.mediaItemCount == 0) return@onPreviewKeyEvent false
             if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
                 when (action) {
                     PlaybackShortcut.PLAY_PAUSE -> {
@@ -95,6 +114,15 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                     }
                     PlaybackShortcut.NEXT -> if (player.hasNextMediaItem()) player.seekToNextMediaItem()
                     PlaybackShortcut.PREVIOUS -> player.seekToPrevious()
+                    PlaybackShortcut.SEEK_FORWARD -> player.seekTo((player.currentPosition + 5000L).coerceAtMost(player.duration.takeIf { it >= 0 } ?: Long.MAX_VALUE))
+                    PlaybackShortcut.SEEK_BACK -> player.seekTo((player.currentPosition - 5000L).coerceAtLeast(0L))
+                    PlaybackShortcut.SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
+                    PlaybackShortcut.REPEAT -> player.repeatMode = when (player.repeatMode) {
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
+                    }
+                    else -> Unit
                 }
             }
             true
@@ -123,7 +151,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (error != null) Text(error.orEmpty())
                 if (tracks.isEmpty()) Text("No indexed music found.")
-                LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f), { songs, next -> controller?.enqueueTracks(songs, next) }, onRescan = { refresh++ }, onRebuild = { rebuild = true; refresh++ })
+                LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f), { songs, next -> controller?.enqueueTracks(songs, next) }, onRescan = { refresh++ }, onRebuild = { rebuild = true; refresh++ }, navigationRequest = navigationRequest)
             }
         }
         }
