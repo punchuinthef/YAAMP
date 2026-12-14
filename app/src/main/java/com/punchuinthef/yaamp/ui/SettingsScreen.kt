@@ -362,7 +362,6 @@ private fun KeyboardShortcutSettings() {
             (android.view.KeyEvent.KEYCODE_F1..android.view.KeyEvent.KEYCODE_F12).toList()
         val candidate = ShortcutBinding(keyCode, modifiers)
         val conflict = keyCode != 0 && bindings.any { (other, binding) -> other != action && binding == candidate }
-        val unsafe = keyCode != 0 && modifiers and 13 == 0 && keyCode !in android.view.KeyEvent.KEYCODE_F1..android.view.KeyEvent.KEYCODE_F12
         AlertDialog(onDismissRequest = { editing = null },
             title = { Text(action.label) },
             text = {
@@ -385,11 +384,10 @@ private fun KeyboardShortcutSettings() {
                     }
                     Text(candidate.label)
                     if (conflict) Text("Already assigned to another action.", color = MaterialTheme.colorScheme.error)
-                    if (unsafe) Text("Use Ctrl, Alt or Meta with ordinary keys to avoid interfering with typing.", color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { val d = ShortcutStore.default(action); keyCode = d.key; modifiers = d.modifiers }) { Text("Restore default") }
                 }
             },
-            confirmButton = { TextButton(enabled = !conflict && !unsafe, onClick = {
+            confirmButton = { TextButton(enabled = !conflict, onClick = {
                 ShortcutStore.save(context, action, candidate); revision++; editing = null
             }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
