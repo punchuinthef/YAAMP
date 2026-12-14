@@ -41,7 +41,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onRescan: () -> Unit = {}, onRebuild: () -> Unit = onRescan, navigationRequest: Pair<Int, Long>? = null) {
+internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onRescan: () -> Unit = {}, onRebuild: () -> Unit = onRescan, navigationRequest: Pair<Int, Long>? = null, selectionRequest: Pair<PlaybackShortcut, Long>? = null, onSelectionHandled: () -> Unit = {}) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { PlaylistStore(context) }
     val tabOrder = listOf(1, 2, 0, 3, 4)
@@ -83,6 +83,22 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
     var chosen by rememberSaveable(tab, artistId, albumId) { mutableStateOf(arrayListOf<Long>()) }
     var actions by remember { mutableStateOf(false) }
     val scope = album?.tracks ?: artist?.tracks ?: if (tab == 0) tracks else emptyList()
+    val clipboard = remember { mutableStateOf<List<Long>>(emptyList()) }
+    LaunchedEffect(selectionRequest) {
+        if (tab != 3 && selectionRequest != null) {
+            when (selectionRequest.first) {
+                PlaybackShortcut.SELECT_ALL -> if (scope.isNotEmpty()) {
+                    selecting = true
+                    chosen = ArrayList(scope.map { it.id })
+                }
+                PlaybackShortcut.COPY -> if (chosen.isNotEmpty()) {
+                    clipboard.value = scope.filter { it.id in chosen }.map { it.id }
+                }
+                else -> Unit
+            }
+            onSelectionHandled()
+        }
+    }
     fun toggle(id: Long) { chosen = ArrayList(if (id in chosen) chosen.filterNot { it == id } else chosen + id) }
     fun cancel() { selecting = false; chosen = arrayListOf() }
     fun openAlbum(track: Track) { cancel(); coroutineScope.launch { savedAlbumId = track.albumId; pager.scrollToPage(1) } }
@@ -200,7 +216,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             return@pageContent
         }
         if (pageTab == 3) {
-            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it }, onEditingChanged = { playlistEditing = it }, createRequest = if (tab == 3) createPlaylistRequest else null, onCreateRequestHandled = { createPlaylistRequest = null })
+            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it }, onEditingChanged = { playlistEditing = it }, createRequest = if (tab == 3) createPlaylistRequest else null, onCreateRequestHandled = { createPlaylistRequest = null }, selectionRequest = if (tab == 3) selectionRequest else null, onSelectionHandled = onSelectionHandled, onCopy = { clipboard.value = it })
             return@pageContent
         }
         val artist = if (pageTab == 1) artists.firstOrNull { it.id == savedArtistId } else null
