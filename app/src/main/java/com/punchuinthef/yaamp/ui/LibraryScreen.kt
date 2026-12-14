@@ -1,6 +1,12 @@
 package com.punchuinthef.yaamp.ui
 
 import android.Manifest
+import com.punchuinthef.yaamp.BuildConfig
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+import androidx.media3.common.Player
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
@@ -64,7 +70,34 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
     fun collapse() { page = 0 }
     var pillHeight by remember { mutableIntStateOf(0) }
     val pillInset = with(LocalDensity.current) { pillHeight.toDp() }
-    Box(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    val shortcutFocus = remember { FocusRequester() }
+    val shortcutModifier = if (BuildConfig.DESKTOP_EDITION) {
+        Modifier.onPreviewKeyEvent { event ->
+            val player = controller ?: return@onPreviewKeyEvent false
+            if (!event.isCtrlPressed || event.isAltPressed || event.isShiftPressed || event.isMetaPressed ||
+                player.mediaItemCount == 0) return@onPreviewKeyEvent false
+            if (event.key != Key.Spacebar && event.key != Key.DirectionRight && event.key != Key.DirectionLeft)
+                return@onPreviewKeyEvent false
+            if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                when (event.key) {
+                    Key.Spacebar -> {
+                        if (player.playWhenReady) player.pause() else {
+                            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                            player.play()
+                        }
+                    }
+                    Key.DirectionRight -> if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+                    Key.DirectionLeft -> player.seekToPrevious()
+                }
+            }
+            true
+        }.focusRequester(shortcutFocus).focusable()
+    } else Modifier
+    LaunchedEffect(Unit) {
+        if (BuildConfig.DESKTOP_EDITION) shortcutFocus.requestFocus()
+    }
+    Box(modifier.fillMaxSize().then(shortcutModifier).padding(horizontal = 16.dp)) {
         CompositionLocalProvider(LocalMediaPillInset provides pillInset) {
         Column(Modifier.fillMaxSize()) {
         if (currentInterfaceMode() != InterfaceMode.DESKTOP || !granted || (tracks.isEmpty() && (loading || error != null)))
