@@ -315,7 +315,9 @@ internal enum class PlaybackShortcut(val label: String, val defaultKey: Int, val
     SHUFFLE("Toggle shuffle", android.view.KeyEvent.KEYCODE_S),
     REPEAT("Cycle repeat", android.view.KeyEvent.KEYCODE_R),
     PLAYER("Expand / collapse player", android.view.KeyEvent.KEYCODE_E),
-    NEW_PLAYLIST("New playlist", android.view.KeyEvent.KEYCODE_N)
+    NEW_PLAYLIST("New playlist", android.view.KeyEvent.KEYCODE_N),
+    SELECT_ALL("Select all songs", android.view.KeyEvent.KEYCODE_A),
+    COPY("Copy selected songs", android.view.KeyEvent.KEYCODE_C)
 }
 
 internal data class ShortcutBinding(val key: Int, val modifiers: Int) {
