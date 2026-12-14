@@ -170,6 +170,7 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
             pageStates.SaveableStateProvider(pageTab) {
             // Keep the root list state alive while a detail screen replaces its content.
             val rootListState = rememberLazyListState()
+            val gridStates = rememberSaveableStateHolder()
             Column(Modifier.fillMaxSize()) pageContent@{
         if (pageTab == 4) {
             SettingsScreen(onRescan, Modifier.weight(1f), onRebuild)
@@ -233,9 +234,11 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
                     val groups = remember(item) { item.tracks.albums() }
                     Column(Modifier.fillMaxSize()) {
                         Text(item.name, style = MaterialTheme.typography.titleMedium)
-                        AlbumGrid(groups, Modifier.weight(1f)) {
-                            setArtist(item.id)
-                            setAlbum(pageTab, it.id)
+                        gridStates.SaveableStateProvider("artist-grid-${item.id}") {
+                            AlbumGrid(groups, Modifier.weight(1f)) {
+                                setArtist(item.id)
+                                setAlbum(pageTab, it.id)
+                            }
                         }
                     }
                 }
@@ -244,7 +247,9 @@ fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, 
         }
         key(pageTab) {
             if (pageTab == 2) {
-                AlbumGrid(albums, Modifier.weight(1f)) { setAlbum(pageTab, it.id) }
+                gridStates.SaveableStateProvider("root-album-grid") {
+                    AlbumGrid(albums, Modifier.weight(1f)) { setAlbum(pageTab, it.id) }
+                }
             } else LazyColumn(Modifier.weight(1f), state = rootListState, contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
                 if (pageTab == 1) items(artists, key = { it.id }) { group ->
                     GroupRow(group.name, "${group.tracks.size} tracks", artistPlaceholder = true) { setArtist(group.id) }
