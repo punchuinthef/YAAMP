@@ -84,6 +84,12 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
     var actions by remember { mutableStateOf(false) }
     val scope = album?.tracks ?: artist?.tracks ?: if (tab == 0) tracks else emptyList()
     val clipboard = remember { mutableStateOf<List<Long>>(emptyList()) }
+    fun copySongs(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        clipboard.value = ids
+        val message = if (ids.size == 1) "1 song copied" else "${ids.size} songs copied"
+        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
     LaunchedEffect(selectionRequest) {
         if (tab != 3 && selectionRequest != null) {
             when (selectionRequest.first) {
@@ -92,7 +98,7 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
                     chosen = ArrayList(scope.map { it.id })
                 }
                 PlaybackShortcut.COPY -> if (chosen.isNotEmpty()) {
-                    clipboard.value = scope.filter { it.id in chosen }.map { it.id }
+                    copySongs(scope.filter { it.id in chosen }.map { it.id })
                 }
                 else -> Unit
             }
@@ -216,7 +222,7 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
             return@pageContent
         }
         if (pageTab == 3) {
-            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it }, onEditingChanged = { playlistEditing = it }, createRequest = if (tab == 3) createPlaylistRequest else null, onCreateRequestHandled = { createPlaylistRequest = null }, selectionRequest = if (tab == 3) selectionRequest else null, onSelectionHandled = onSelectionHandled, onCopy = { clipboard.value = it })
+            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it }, onEditingChanged = { playlistEditing = it }, createRequest = if (tab == 3) createPlaylistRequest else null, onCreateRequestHandled = { createPlaylistRequest = null }, selectionRequest = if (tab == 3) selectionRequest else null, onSelectionHandled = onSelectionHandled, onCopy = ::copySongs)
             return@pageContent
         }
         val artist = if (pageTab == 1) artists.firstOrNull { it.id == savedArtistId } else null
