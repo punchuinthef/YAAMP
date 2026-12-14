@@ -89,6 +89,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 PlaybackShortcut.ALBUMS -> 2
                 PlaybackShortcut.SONGS -> 0
                 PlaybackShortcut.PLAYLISTS -> 3
+                PlaybackShortcut.NEW_PLAYLIST -> 5
                 PlaybackShortcut.SETTINGS -> 4
                 else -> null
             }
