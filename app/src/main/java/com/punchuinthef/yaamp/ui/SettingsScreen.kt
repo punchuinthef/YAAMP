@@ -301,10 +301,20 @@ internal fun rememberMediaPillRight(context: Context): Boolean {
 }
 
 
-internal enum class PlaybackShortcut(val label: String, val defaultKey: Int) {
+internal enum class PlaybackShortcut(val label: String, val defaultKey: Int, val defaultModifiers: Int = 1) {
     PLAY_PAUSE("Play / Pause", android.view.KeyEvent.KEYCODE_SPACE),
     NEXT("Next track", android.view.KeyEvent.KEYCODE_DPAD_RIGHT),
-    PREVIOUS("Previous track", android.view.KeyEvent.KEYCODE_DPAD_LEFT)
+    PREVIOUS("Previous track", android.view.KeyEvent.KEYCODE_DPAD_LEFT),
+    ARTISTS("Artists", android.view.KeyEvent.KEYCODE_1),
+    ALBUMS("Albums", android.view.KeyEvent.KEYCODE_2),
+    SONGS("Songs", android.view.KeyEvent.KEYCODE_3),
+    PLAYLISTS("Playlists", android.view.KeyEvent.KEYCODE_4),
+    SETTINGS("Settings", android.view.KeyEvent.KEYCODE_COMMA),
+    SEEK_FORWARD("Seek forward 5 seconds", android.view.KeyEvent.KEYCODE_DPAD_RIGHT, 3),
+    SEEK_BACK("Seek backward 5 seconds", android.view.KeyEvent.KEYCODE_DPAD_LEFT, 3),
+    SHUFFLE("Toggle shuffle", android.view.KeyEvent.KEYCODE_S),
+    REPEAT("Cycle repeat", android.view.KeyEvent.KEYCODE_R),
+    PLAYER("Expand / collapse player", android.view.KeyEvent.KEYCODE_E)
 }
 
 internal data class ShortcutBinding(val key: Int, val modifiers: Int) {
@@ -322,10 +332,10 @@ internal data class ShortcutBinding(val key: Int, val modifiers: Int) {
 
 internal object ShortcutStore {
     fun prefs(context: Context) = context.getSharedPreferences("yaamp_shortcuts", Context.MODE_PRIVATE)
-    fun default(action: PlaybackShortcut) = ShortcutBinding(action.defaultKey, 1)
+    fun default(action: PlaybackShortcut) = ShortcutBinding(action.defaultKey, action.defaultModifiers)
     fun read(context: Context, action: PlaybackShortcut): ShortcutBinding {
         val p = prefs(context)
-        return ShortcutBinding(p.getInt(action.name + "_key", action.defaultKey), p.getInt(action.name + "_mods", 1))
+        return ShortcutBinding(p.getInt(action.name + "_key", action.defaultKey), p.getInt(action.name + "_mods", action.defaultModifiers))
     }
     fun save(context: Context, action: PlaybackShortcut, binding: ShortcutBinding) {
         prefs(context).edit().putInt(action.name + "_key", binding.key)
@@ -354,7 +364,7 @@ private fun KeyboardShortcutSettings() {
         var keyCode by remember(action) { mutableStateOf(original.key) }
         var modifiers by remember(action) { mutableStateOf(original.modifiers) }
         var menu by remember(action) { mutableStateOf(false) }
-        val keys = listOf(0, android.view.KeyEvent.KEYCODE_SPACE,
+        val keys = listOf(0, android.view.KeyEvent.KEYCODE_COMMA, android.view.KeyEvent.KEYCODE_SPACE,
             android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
             android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN) +
             (android.view.KeyEvent.KEYCODE_A..android.view.KeyEvent.KEYCODE_Z).toList() +
