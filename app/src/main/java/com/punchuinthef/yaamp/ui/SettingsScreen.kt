@@ -314,7 +314,8 @@ internal enum class PlaybackShortcut(val label: String, val defaultKey: Int, val
     SEEK_BACK("Seek backward 5 seconds", android.view.KeyEvent.KEYCODE_DPAD_LEFT, 3),
     SHUFFLE("Toggle shuffle", android.view.KeyEvent.KEYCODE_S),
     REPEAT("Cycle repeat", android.view.KeyEvent.KEYCODE_R),
-    PLAYER("Expand / collapse player", android.view.KeyEvent.KEYCODE_E)
+    PLAYER("Expand / collapse player", android.view.KeyEvent.KEYCODE_E),
+    NEW_PLAYLIST("New playlist", android.view.KeyEvent.KEYCODE_N)
 }
 
 internal data class ShortcutBinding(val key: Int, val modifiers: Int) {
