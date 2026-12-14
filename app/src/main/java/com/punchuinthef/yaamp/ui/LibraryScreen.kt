@@ -85,7 +85,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 val binding = ShortcutStore.read(context, it)
                 binding.key != 0 && binding == pressed
             } ?: return@onPreviewKeyEvent false
-            if (action == PlaybackShortcut.SELECT_ALL || action == PlaybackShortcut.COPY) {
+            if (action == PlaybackShortcut.SELECT_ALL || action == PlaybackShortcut.COPY || action == PlaybackShortcut.PASTE) {
                 if (page != 0) return@onPreviewKeyEvent false
                 if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0)
                     selectionRequest = action to ++navigationSequence
