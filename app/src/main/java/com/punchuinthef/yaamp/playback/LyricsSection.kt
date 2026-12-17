@@ -16,7 +16,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.punchuinthef.yaamp.ui.LyricsDirectoryStore
 import com.punchuinthef.yaamp.ui.rememberLyricsConfiguration
 import com.punchuinthef.yaamp.ui.rememberLyricsAccess
-import android.provider.MediaStore
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -35,7 +34,6 @@ import kotlinx.coroutines.withContext
 import android.content.Context
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
@@ -52,7 +50,7 @@ internal sealed interface LyricsPreview {
 }
 
 @Composable
-fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", positionMs: Long = 0L, inline: Boolean = false, playbackControls: @Composable () -> Unit = {}) {
+fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", positionMs: Long = 0L, inline: Boolean = false, album: String = "", albumArtist: String = "", playbackControls: @Composable () -> Unit = {}) {
     var fullLyrics by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current.applicationContext
@@ -117,7 +115,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
             catch (_: Exception) { scanFailed = true }
         }
     }
-    val result by produceState<LyricsPreview>(LyricsPreview.Loading, uri, index, directory, refreshVersion) {
+    val result by produceState<LyricsPreview>(LyricsPreview.Loading, uri, index, directory, refreshVersion, trackTitle, artist, album, albumArtist) {
         value = LyricsPreview.Loading
         val files = index
         if (uri != null && files != null) {
@@ -125,7 +123,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                 try {
                     val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { if (it.moveToFirst()) it.getString(0) else null }
-                    val matches = name?.let { findLyricsMatches(it, files) }
+                    val matches = name?.let { findLyricsMatches(it, files, artist, album, trackTitle, albumArtist) }
                     when {
                         name == null -> LyricsPreview.Unavailable
                         matches.isNullOrEmpty() -> LyricsPreview.Missing
@@ -214,7 +212,7 @@ fun LyricsSection(uri: Uri?, trackTitle: String = "", artist: String = "", posit
                     Text("Supported file types include LRC and TXT.", textAlign = TextAlign.Center)
                 }
                 LyricsPreview.Unavailable -> Text("Unable to read lyrics. Check that the file is accessible and try refreshing.")
-                LyricsPreview.Ambiguous -> Text("Multiple matching lyrics files found. Check for duplicate filenames and refresh lyrics.")
+                LyricsPreview.Ambiguous -> Text("Multiple equally matching lyrics files found. Check the album folders and refresh lyrics.")
                 LyricsPreview.TooLarge -> Text("Lyrics file is too large to display.")
                 is LyricsPreview.Found -> if (found == null) { if (showLoading) Text("Loading lyrics…") } else Column(Modifier.heightIn(max = 156.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.lines.take(3).forEachIndexed { i, line ->
@@ -306,42 +304,15 @@ private fun SyncedLyricsList(uri: Uri?, document: LrcDocument?, positionMs: Long
                     }
 }
 
-private fun lyricsKey(name: String): String = name.substringBeforeLast('.').lowercase(Locale.ROOT)
-
-private val paddedTrackNumber = Regex("""^0+(?=\d+\s)""")
-private val lyricsWhitespace = Regex("""[\s\p{Z}]+""")
-private val embeddedUnderscore = Regex("""(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}])""")
-
-private fun normaliseLyricsKey(key: String): String =
-    java.text.Normalizer.normalize(key, java.text.Normalizer.Form.NFC)
-        .replace('\u2018', '\'')
-        .replace('\u2019', '\'')
-        .replace(embeddedUnderscore, "'")
-        .replace(lyricsWhitespace, " ")
-        .trim()
-        .replace(paddedTrackNumber, "")
-
-internal fun <T> findLyricsMatches(name: String, files: Map<String, List<T>>): List<T>? {
-    val key = lyricsKey(name)
-    files[key]?.let { return it }
-    val unpadded = key.replace(paddedTrackNumber, "")
-    val trackMatches = files.entries.filter { it.key.replace(paddedTrackNumber, "") == unpadded }
-        .flatMap { it.value }
-    if (trackMatches.isNotEmpty()) return trackMatches
-    val normalised = normaliseLyricsKey(key)
-    return files.entries.filter { normaliseLyricsKey(it.key) == normalised }
-        .flatMap { it.value }.takeIf { it.isNotEmpty() }
-}
-
 internal suspend fun buildLyricsIndex(context: Context, tree: Uri): Map<String, List<Uri>> {
     val resolver = context.contentResolver
     val found = mutableMapOf<String, MutableList<Uri>>()
-    val pending = ArrayDeque<String>()
+    val pending = ArrayDeque<Pair<String, String>>()
     val visited = mutableSetOf<String>()
-    pending.add(DocumentsContract.getTreeDocumentId(tree))
+    pending.add(DocumentsContract.getTreeDocumentId(tree) to "")
     while (pending.isNotEmpty()) {
         coroutineContext.ensureActive()
-        val parent = pending.removeFirst()
+        val (parent, folderPath) = pending.removeFirst()
         if (!visited.add(parent)) continue
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
         resolver.query(children, arrayOf(
@@ -353,9 +324,9 @@ internal suspend fun buildLyricsIndex(context: Context, tree: Uri): Map<String, 
                 coroutineContext.ensureActive()
                 val id = cursor.getString(0) ?: continue
                 val name = cursor.getString(1) ?: continue
-                if (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) pending.add(id)
+                if (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) pending.add(id to (folderPath + name + "/"))
                 else if ((name.endsWith(".lrc", ignoreCase = true) || name.endsWith(".txt", ignoreCase = true))) {
-                    found.getOrPut(lyricsKey(name)) { mutableListOf() }
+                    found.getOrPut(folderPath + lyricsKey(name)) { mutableListOf() }
                         .add(DocumentsContract.buildDocumentUriUsingTree(tree, id))
                 }
             }
@@ -391,7 +362,7 @@ private fun readLyricsPreview(context: Context, uri: Uri, trackUri: Uri): Lyrics
  
 // Disposable, app-private persistent cache. Original files are never modified.
 internal class LyricsCache(private val context: Context) : android.database.sqlite.SQLiteOpenHelper(
-    context.applicationContext, "lyrics_cache.db", null, 1
+    context.applicationContext, "lyrics_cache.db", null, 2
 ) {
     companion object {
         @Volatile private var instance: LyricsCache? = null

@@ -48,6 +48,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.punchuinthef.yaamp.library.Track
+import com.punchuinthef.yaamp.library.MusicRepository
 
 @Composable
 fun rememberPlaybackController(): MediaController? {
@@ -136,7 +137,7 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
             controller.mediaMetadata.artist?.toString(), controller.playWhenReady,
             controller.duration.coerceAtLeast(0L), controller.shuffleModeEnabled,
             controller.repeatMode, controller.hasNextMediaItem(), controller.playerError?.message,
-            controller.mediaItemCount)
+            controller.mediaItemCount, controller.mediaMetadata.albumTitle?.toString())
     }
     if (snapshot.count == 0 && snapshot.error == null) {
         if (expanded || lyrics) TextButton(onClick = onCollapse) { Text("Back") }
@@ -145,6 +146,7 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
     val artworkUri = controller.currentMediaItem?.mediaId?.toLongOrNull()?.let {
         android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it)
     }
+    val lyricsTrack = remember(artworkUri) { MusicRepository.cachedTracks()?.firstOrNull { it.uri == artworkUri } }
     val togglePlay = {
         if (controller.playWhenReady) controller.pause() else {
             if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
@@ -255,7 +257,8 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
 
         }
         val lyricsPreview: @Composable () -> Unit = {
-            if (foreground) LyricsSection(artworkUri, snapshot.title.orEmpty(), snapshot.artist.orEmpty(), positionMs = position, inline = wide) {
+            if (foreground) LyricsSection(artworkUri, snapshot.title.orEmpty(), snapshot.artist.orEmpty(), positionMs = position, inline = wide, album = snapshot.album.orEmpty().ifBlank { lyricsTrack?.album.orEmpty() },
+                albumArtist = lyricsTrack?.albumArtist.orEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     PlaybackIcon(R.drawable.ic_skip_back, "Previous", { controller.seekToPrevious() })
                     PlaybackIcon(if (snapshot.playing) R.drawable.ic_pause else R.drawable.ic_play,
@@ -314,7 +317,7 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
 
 private data class PlaybackSnapshot(val title: String?, val artist: String?, val playing: Boolean,
     val duration: Long, val shuffle: Boolean, val repeat: Int, val next: Boolean,
-    val error: String?, val count: Int)
+    val error: String?, val count: Int, val album: String?)
 
 private fun formatTime(ms: Long): String {
     val seconds = ms.coerceAtLeast(0L) / 1000
