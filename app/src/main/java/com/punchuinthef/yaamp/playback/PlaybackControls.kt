@@ -242,16 +242,8 @@ fun PlaybackControls(controller: MediaController?, expanded: Boolean, lyrics: Bo
                 Player.REPEAT_MODE_ALL -> R.drawable.ic_repeat
                 Player.REPEAT_MODE_ONE -> R.drawable.ic_repeat_1
                 else -> R.drawable.ic_repeat_off
-            }, when (snapshot.repeat) {
-                Player.REPEAT_MODE_ALL -> "Repeat all"
-                Player.REPEAT_MODE_ONE -> "Repeat one"
-                else -> "Repeat off"
-            }, {
-                controller.repeatMode = when (snapshot.repeat) {
-                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                    else -> Player.REPEAT_MODE_OFF
-                }
+            }, repeatModeLabel(snapshot.repeat), {
+                controller.repeatMode = nextRepeatMode(controller.repeatMode)
             }, active = snapshot.repeat != Player.REPEAT_MODE_OFF, size = 22)
         }
 

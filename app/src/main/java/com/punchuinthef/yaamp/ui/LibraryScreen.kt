@@ -129,11 +129,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                     PlaybackShortcut.SEEK_FORWARD -> player.seekTo((player.currentPosition + 5000L).coerceAtMost(player.duration.takeIf { it >= 0 } ?: Long.MAX_VALUE))
                     PlaybackShortcut.SEEK_BACK -> player.seekTo((player.currentPosition - 5000L).coerceAtLeast(0L))
                     PlaybackShortcut.SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
-                    PlaybackShortcut.REPEAT -> player.repeatMode = when (player.repeatMode) {
-                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                        else -> Player.REPEAT_MODE_OFF
-                    }
+                    PlaybackShortcut.REPEAT -> player.repeatMode = nextRepeatMode(player.repeatMode)
                     else -> Unit
                 }
             }
