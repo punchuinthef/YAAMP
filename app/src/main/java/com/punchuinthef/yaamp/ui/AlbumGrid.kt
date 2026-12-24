@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -16,7 +17,7 @@ import com.punchuinthef.yaamp.artwork.Artwork
 import com.punchuinthef.yaamp.library.AlbumGroup
 
 @Composable
-fun AlbumGrid(albums: List<AlbumGroup>, modifier: Modifier = Modifier, onAlbum: (AlbumGroup) -> Unit) {
+fun AlbumGrid(albums: List<AlbumGroup>, modifier: Modifier = Modifier, gridTag: String = "album-grid", onAlbum: (AlbumGroup) -> Unit) {
     var sort by rememberSaveable { mutableStateOf("Artist") }
     var menu by remember { mutableStateOf(false) }
     fun artist(group: AlbumGroup): String {
@@ -41,6 +42,8 @@ fun AlbumGrid(albums: List<AlbumGroup>, modifier: Modifier = Modifier, onAlbum: 
             BoxWithConstraints(Modifier.weight(1f)) {
                 val columns = (maxWidth.value / 155).toInt().coerceAtLeast(2)
                 LazyVerticalGrid(columns = GridCells.Fixed(columns),
+                    modifier = Modifier.testTag(gridTag),
+                    state = rememberLazyGridState(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     contentPadding = PaddingValues(bottom = 16.dp + LocalMediaPillInset.current)) {

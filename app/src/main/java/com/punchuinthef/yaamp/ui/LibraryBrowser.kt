@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import kotlinx.coroutines.launch
@@ -63,6 +64,8 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
     }
     val coroutineScope = rememberCoroutineScope()
     val pageStates = rememberSaveableStateHolder()
+    // Own scroll state above both pagers so closing a detail or changing tabs cannot discard it.
+    val destinationStates = rememberSaveableStateHolder()
     var playlistDetail by remember { mutableStateOf(false) }
     var playlistEditing by remember { mutableStateOf(false) }
     var savedArtistId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -213,16 +216,13 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
             userScrollEnabled = !desktop && !selecting && artistId == null && albumId == null && !(tab == 3 && playlistDetail)) { page ->
             val pageTab = tabOrder[page]
             pageStates.SaveableStateProvider(pageTab) {
-            // Keep the root list state alive while a detail screen replaces its content.
-            val rootListState = rememberLazyListState()
-            val gridStates = rememberSaveableStateHolder()
             Column(Modifier.fillMaxSize()) pageContent@{
         if (pageTab == 4) {
             SettingsScreen(onRescan, Modifier.weight(1f), onRebuild)
             return@pageContent
         }
         if (pageTab == 3) {
-            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it }, onEditingChanged = { playlistEditing = it }, createRequest = if (tab == 3) createPlaylistRequest else null, onCreateRequestHandled = { createPlaylistRequest = null }, selectionRequest = if (tab == 3) selectionRequest else null, onSelectionHandled = onSelectionHandled, onCopy = ::copySongs, clipboardIds = clipboard.value)
+            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it }, onEditingChanged = { playlistEditing = it }, createRequest = if (tab == 3) createPlaylistRequest else null, onCreateRequestHandled = { createPlaylistRequest = null }, selectionRequest = if (tab == 3) selectionRequest else null, onSelectionHandled = onSelectionHandled, onCopy = ::copySongs, clipboardIds = clipboard.value, isActive = pageTab == tab)
             return@pageContent
         }
         val artist = if (pageTab == 1) artists.firstOrNull { it.id == savedArtistId } else null
@@ -252,12 +252,14 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
                     val item = siblings[index]
                     Column(Modifier.fillMaxSize()) {
                         Text(item.name, style = MaterialTheme.typography.titleMedium)
-                        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
-                            items(item.tracks, key = { it.id }) { track ->
-                                ActionTrackRow(track, store, canPlay, selecting && item.id == albumId,
-                                    item.id == albumId && track.id in chosen, { toggle(track.id) },
-                                    { if (item.id == albumId) { selecting = true; chosen = arrayListOf(track.id) } },
-                                    { onPlay(item.tracks, track) }, onQueue, onAlbum = { openAlbum(track) }, onArtist = { openArtist(track) })
+                        destinationStates.SaveableStateProvider("album-tracks-$pageTab-${artist?.id}-${item.id}") {
+                            LazyColumn(Modifier.weight(1f).testTag("album-tracks-$pageTab-${item.id}"), state = rememberLazyListState(), contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
+                                items(item.tracks, key = { it.id }) { track ->
+                                    ActionTrackRow(track, store, canPlay, selecting && item.id == albumId,
+                                        item.id == albumId && track.id in chosen, { toggle(track.id) },
+                                        { if (item.id == albumId) { selecting = true; chosen = arrayListOf(track.id) } },
+                                        { onPlay(item.tracks, track) }, onQueue, onAlbum = { openAlbum(track) }, onArtist = { openArtist(track) })
+                                }
                             }
                         }
                     }
@@ -279,8 +281,8 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
                     val groups = remember(item) { item.tracks.albums() }
                     Column(Modifier.fillMaxSize()) {
                         Text(item.name, style = MaterialTheme.typography.titleMedium)
-                        gridStates.SaveableStateProvider("artist-grid-${item.id}") {
-                            AlbumGrid(groups, Modifier.weight(1f)) {
+                        destinationStates.SaveableStateProvider("artist-grid-${item.id}") {
+                            AlbumGrid(groups, Modifier.weight(1f), gridTag = "artist-grid-${item.id}") {
                                 setArtist(item.id)
                                 setAlbum(pageTab, it.id)
                             }
@@ -292,13 +294,15 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
         }
         key(pageTab) {
             if (pageTab == 2) {
-                gridStates.SaveableStateProvider("root-album-grid") {
-                    AlbumGrid(albums, Modifier.weight(1f)) { setAlbum(pageTab, it.id) }
+                destinationStates.SaveableStateProvider("root-album-grid") {
+                    AlbumGrid(albums, Modifier.weight(1f), gridTag = "root-album-grid") { setAlbum(pageTab, it.id) }
                 }
-            } else LazyColumn(Modifier.weight(1f), state = rootListState, contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
-                if (pageTab == 1) items(artists, key = { it.id }) { group ->
-                    GroupRow(group.name, "${group.tracks.size} tracks", artistPlaceholder = true) { setArtist(group.id) }
-                } else items(tracks, key = { it.id }) { ActionTrackRow(it, store, canPlay, selecting, it.id in chosen, { toggle(it.id) }, { selecting = true; chosen = arrayListOf(it.id) }, { onPlay(tracks, it) }, onQueue, onAlbum = { openAlbum(it) }, onArtist = { openArtist(it) }) }
+            } else destinationStates.SaveableStateProvider("root-list-$pageTab") {
+                LazyColumn(Modifier.weight(1f).testTag("library-root-$pageTab"), state = rememberLazyListState(), contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
+                    if (pageTab == 1) items(artists, key = { it.id }) { group ->
+                        GroupRow(group.name, "${group.tracks.size} tracks", artistPlaceholder = true) { setArtist(group.id) }
+                    } else items(tracks, key = { it.id }) { ActionTrackRow(it, store, canPlay, selecting, it.id in chosen, { toggle(it.id) }, { selecting = true; chosen = arrayListOf(it.id) }, { onPlay(tracks, it) }, onQueue, onAlbum = { openAlbum(it) }, onArtist = { openArtist(it) }) }
+                }
             }
         }
             }

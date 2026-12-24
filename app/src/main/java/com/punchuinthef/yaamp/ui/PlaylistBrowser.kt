@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -29,9 +31,9 @@ import com.punchuinthef.yaamp.artwork.Artwork
 
 @Composable
 internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
-                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}, onEditingChanged: (Boolean) -> Unit = {}, createRequest: Long? = null, onCreateRequestHandled: () -> Unit = {}, selectionRequest: Pair<PlaybackShortcut, Long>? = null, onSelectionHandled: () -> Unit = {}, onCopy: (List<Long>) -> Unit = {}, clipboardIds: List<Long> = emptyList()) {
+                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}, onEditingChanged: (Boolean) -> Unit = {}, createRequest: Long? = null, onCreateRequestHandled: () -> Unit = {}, selectionRequest: Pair<PlaybackShortcut, Long>? = null, onSelectionHandled: () -> Unit = {}, onCopy: (List<Long>) -> Unit = {}, clipboardIds: List<Long> = emptyList(), isActive: Boolean = true) {
     val playlists by store.playlists.collectAsState()
-    val playlistListState = rememberLazyListState()
+    val scrollStates = rememberSaveableStateHolder()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -101,7 +103,7 @@ internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay:
     SideEffect { onEditingChanged(playlist != null && (selecting || reorder || busy || naming || deleting)) }
     DisposableEffect(Unit) { onDispose { onEditingChanged(false) } }
     fun cancel() { selecting = false; chosen = arrayListOf() }
-    BackHandler(playlist != null) { if (selecting) cancel() else selected = null }
+    BackHandler(isActive && playlist != null) { if (selecting) cancel() else selected = null }
     var menuOpen by remember(selected) { mutableStateOf(false) }
     LaunchedEffect(createRequest) {
         if (createRequest != null) {
@@ -123,12 +125,14 @@ internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay:
                     DropdownMenuItem(text = { Text("Import M3U") }, enabled = !busy, onClick = { menuOpen = false; importer.launch(arrayOf("*/*")) })
                 }
             }
-            LazyColumn(state = playlistListState, contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
-                items(playlists, key = { it.id }) { p ->
-                    ListItem(modifier = Modifier.clickable(interactionSource = null, indication = null) { selected = p.id },
-                        headlineContent = { Text(p.name) },
-                        supportingContent = { Text("${p.tracks.count { it in index }} tracks") })
-                    HorizontalDivider()
+            scrollStates.SaveableStateProvider("playlist-root") {
+                LazyColumn(Modifier.testTag("playlist-root"), state = rememberLazyListState(), contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
+                    items(playlists, key = { it.id }) { p ->
+                        ListItem(modifier = Modifier.clickable(interactionSource = null, indication = null) { selected = p.id },
+                            headlineContent = { Text(p.name) },
+                            supportingContent = { Text("${p.tracks.count { it in index }} tracks") })
+                        HorizontalDivider()
+                    }
                 }
             }
         } else {
@@ -181,26 +185,28 @@ internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay:
                         Text(pagePlaylist.name, style = MaterialTheme.typography.titleLarge)
                         Text("${pageSongs.size} tracks")
                         if (pageSongs.size != pagePlaylist.tracks.size) Text("Some saved tracks are unavailable.")
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
-                items(pageSongs.size, key = { position -> position }) { rowIndex ->
-                    val track = pageSongs[rowIndex]
-                    if (reorder) {
-                        val position = pagePlaylist.tracks.indexOf(track.id)
-                        ListItem(headlineContent = { Text(track.title) },
-                            supportingContent = { Text(track.artist) },
-                            trailingContent = {
-                                Row {
-                                    TextButton(enabled = position > 0, onClick = { store.move(pagePlaylist.id, track.id, -1) }) { Text("↑") }
-                                    TextButton(enabled = position < pagePlaylist.tracks.lastIndex, onClick = { store.move(pagePlaylist.id, track.id, 1) }) { Text("↓") }
+                        scrollStates.SaveableStateProvider("playlist-tracks-${pagePlaylist.id}") {
+                            LazyColumn(Modifier.weight(1f).testTag("playlist-tracks-${pagePlaylist.id}"), state = rememberLazyListState(), contentPadding = PaddingValues(bottom = LocalMediaPillInset.current)) {
+                                items(pageSongs.size, key = { position -> position }) { rowIndex ->
+                                    val track = pageSongs[rowIndex]
+                                    if (reorder) {
+                                        val position = pagePlaylist.tracks.indexOf(track.id)
+                                        ListItem(headlineContent = { Text(track.title) },
+                                            supportingContent = { Text(track.artist) },
+                                            trailingContent = {
+                                                Row {
+                                                    TextButton(enabled = position > 0, onClick = { store.move(pagePlaylist.id, track.id, -1) }) { Text("↑") }
+                                                    TextButton(enabled = position < pagePlaylist.tracks.lastIndex, onClick = { store.move(pagePlaylist.id, track.id, 1) }) { Text("↓") }
+                                                }
+                                            })
+                                        HorizontalDivider()
+                                    } else ActionTrackRow(track, store, canPlay, selecting && pagePlaylist.id == selected, pagePlaylist.id == selected && track.id in chosen,
+                                        { chosen = ArrayList(if (track.id in chosen) chosen.filterNot { it == track.id } else chosen + track.id) },
+                                        { if (pagePlaylist.id == selected) { selecting = true; chosen = arrayListOf(track.id) } },
+                                        { onPlay(pageSongs, track) }, onQueue, pagePlaylist.id, { onAlbum(track) }, { onArtist(track) })
                                 }
-                            })
-                        HorizontalDivider()
-                    } else ActionTrackRow(track, store, canPlay, selecting && pagePlaylist.id == selected, pagePlaylist.id == selected && track.id in chosen,
-                        { chosen = ArrayList(if (track.id in chosen) chosen.filterNot { it == track.id } else chosen + track.id) },
-                        { if (pagePlaylist.id == selected) { selecting = true; chosen = arrayListOf(track.id) } },
-                        { onPlay(pageSongs, track) }, onQueue, pagePlaylist.id, { onAlbum(track) }, { onArtist(track) })
-                }
-            }
+                            }
+                        }
                     }
                 }
             }
@@ -258,7 +264,7 @@ internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay:
     if (deleting && playlist != null) AlertDialog(onDismissRequest = { deleting = false },
         title = { Text("Delete ${playlist.name}?") },
         text = { Text("Your music files will not be deleted.") },
-        confirmButton = { TextButton(onClick = { store.delete(playlist.id); selected = null; deleting = false }) { Text("Delete") } },
+        confirmButton = { TextButton(onClick = { store.delete(playlist.id); scrollStates.removeState("playlist-tracks-${playlist.id}"); selected = null; deleting = false }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
 }
 
