@@ -42,22 +42,127 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onRescan: () -> Unit = {}, onRebuild: () -> Unit = onRescan, navigationRequest: Pair<Int, Long>? = null, selectionRequest: Pair<PlaybackShortcut, Long>? = null, onSelectionHandled: () -> Unit = {}) {
+internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit,
+    modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onRescan: () -> Unit = {},
+    onRebuild: () -> Unit = onRescan, navigationRequest: Pair<Int, Long>? = null,
+    selectionRequest: Pair<PlaybackShortcut, Long>? = null, onSelectionHandled: () -> Unit = {},
+    onSearchInputFocus: (Boolean) -> Unit = {}, playlistStore: PlaylistStore? = null,
+    searchHistory: SearchHistory? = null) {
     val context = LocalContext.current.applicationContext
-    val store = remember(context) { PlaylistStore(context) }
+    val store = remember(context, playlistStore) { playlistStore ?: PlaylistStore(context) }
+    val playlists by store.playlists.collectAsState()
+    val historyStore = remember(context, searchHistory) { searchHistory ?: SearchHistory(context) }
+    var history by remember(historyStore) { mutableStateOf(historyStore.read()) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf(SearchCategory.ALL.name) }
+    var targetCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var targetId by rememberSaveable { mutableStateOf<String?>(null) }
+    val target = targetCategory?.let { type -> targetId?.let { SearchTarget(SearchCategory.valueOf(type), it) } }
+    val resultState = rememberLazyListState()
+    val navigationStates = rememberSaveableStateHolder()
+    val clipboard = remember { mutableStateOf<List<Long>>(emptyList()) }
+    var focusRequest by remember { mutableLongStateOf(0L) }
+    var consumedSearchSequence by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    fun updateHistory(updated: List<String>) {
+        history = updated
+        historyStore.write(updated)
+    }
+    fun record(text: String) = updateHistory(rememberSearch(history, text))
+    fun resetResults() { resultState.requestScrollToItem(0) }
+    fun openSearch() {
+        if (navigationRequest?.first == 6) consumedSearchSequence = navigationRequest.second
+        if (!searchOpen) {
+            query = ""
+            category = SearchCategory.ALL.name
+            resetResults()
+        }
+        targetCategory = null
+        targetId = null
+        searchOpen = true
+        focusRequest++
+    }
+    fun returnToResults() {
+        targetCategory = null
+        targetId = null
+        focusRequest = 0L
+    }
+    fun closeSearch() {
+        record(query)
+        returnToResults()
+        searchOpen = false
+        query = ""
+        category = SearchCategory.ALL.name
+        onSearchInputFocus(false)
+    }
+
+    // Normal navigation commands still work from search; Ctrl+F refocuses an open search.
+    // The regular navigator handles Ctrl+F while it is active, respecting selection/editing.
+    LaunchedEffect(navigationRequest) {
+        if (searchOpen && navigationRequest != null) {
+            if (navigationRequest.first == 6) openSearch() else closeSearch()
+        }
+    }
+    LaunchedEffect(selectionRequest, searchOpen, targetId) {
+        if (searchOpen && target == null && selectionRequest != null) onSelectionHandled()
+    }
+
+    if (!searchOpen) {
+        navigationStates.SaveableStateProvider("normal-library") {
+            LibraryNavigation(tracks, canPlay, onPlay, modifier, onQueue, onRescan, onRebuild,
+                navigationRequest?.takeUnless { it.first == 6 && it.second == consumedSearchSequence },
+                selectionRequest, onSelectionHandled, store, clipboard, onSearch = ::openSearch)
+        }
+    } else if (target != null) {
+        // Use a separate instance of the regular detail navigator, without modifying the normal
+        // library's active tab, selected artist/album/playlist or saved scroll positions.
+        key(target.category, target.id) {
+            LibraryNavigation(tracks, canPlay, onPlay, modifier, onQueue, onRescan, onRebuild,
+                null, selectionRequest, onSelectionHandled, store, clipboard,
+                target = target, onReturnToSearch = ::returnToResults)
+        }
+    } else {
+        BackHandler(onBack = ::closeSearch)
+        SearchScreen(tracks, playlists, canPlay, query, SearchCategory.valueOf(category), history,
+            resultState, onQuery = {
+                query = it
+                if (it.isBlank()) category = SearchCategory.ALL.name
+                resetResults()
+            },
+            onCategory = { category = it.name; resetResults() },
+            onRecord = ::record, onRemove = { updateHistory(removeSearch(history, it)) },
+            onClear = { updateHistory(emptyList()) },
+            onOpen = {
+                targetCategory = it.category.name
+                targetId = it.id
+                focusRequest = 0L
+            }, onPlay = onPlay, onBack = ::closeSearch,
+            focusRequest = focusRequest, onFocusHandled = { focusRequest = 0L },
+            onInputFocus = onSearchInputFocus, modifier = modifier)
+    }
+}
+
+@Composable
+private fun LibraryNavigation(tracks: List<Track>, canPlay: Boolean, onPlay: (List<Track>, Track) -> Unit,
+    modifier: Modifier, onQueue: (List<Track>, Boolean) -> Unit, onRescan: () -> Unit, onRebuild: () -> Unit,
+    navigationRequest: Pair<Int, Long>?, selectionRequest: Pair<PlaybackShortcut, Long>?,
+    onSelectionHandled: () -> Unit, store: PlaylistStore, clipboard: MutableState<List<Long>>,
+    onSearch: () -> Unit = {}, target: SearchTarget? = null, onReturnToSearch: () -> Unit = {}) {
+    val context = LocalContext.current.applicationContext
     val tabOrder = listOf(1, 2, 0, 3, 4)
     val navigationPreferences = remember(context) {
         context.getSharedPreferences("yaamp_navigation", android.content.Context.MODE_PRIVATE)
     }
-    val initialTab = remember(navigationPreferences) {
-        navigationPreferences.getInt("last_library_tab", 0).takeIf { it in 0..3 } ?: 0
+    val initialTab = remember(navigationPreferences, target) {
+        target?.tab ?: (navigationPreferences.getInt("last_library_tab", 0).takeIf { it in 0..3 } ?: 0)
     }
     val pager = rememberPagerState(initialPage = tabOrder.indexOf(initialTab)) { tabOrder.size }
     val tab = tabOrder[pager.currentPage]
     LaunchedEffect(pager, navigationPreferences) {
         snapshotFlow { pager.settledPage }.collect { page ->
             val settledTab = tabOrder[page]
-            if (settledTab != 4) {
+            if (target == null && settledTab != 4) {
                 navigationPreferences.edit().putInt("last_library_tab", settledTab).apply()
             }
         }
@@ -68,9 +173,9 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
     val destinationStates = rememberSaveableStateHolder()
     var playlistDetail by remember { mutableStateOf(false) }
     var playlistEditing by remember { mutableStateOf(false) }
-    var savedArtistId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var savedArtistId by rememberSaveable { mutableStateOf(target?.takeIf { it.category == SearchCategory.ARTISTS }?.id?.toLongOrNull()) }
     var savedArtistAlbumId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var savedAlbumId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var savedAlbumId by rememberSaveable { mutableStateOf(target?.takeIf { it.category == SearchCategory.ALBUMS }?.id?.toLongOrNull()) }
     val artistId = if (tab == 1) savedArtistId else null
     val albumId = when (tab) { 1 -> savedArtistAlbumId; 2 -> savedAlbumId; else -> null }
     fun setArtist(id: Long?) { savedArtistId = id }
@@ -86,7 +191,6 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
     var chosen by rememberSaveable(tab, artistId, albumId) { mutableStateOf(arrayListOf<Long>()) }
     var actions by remember { mutableStateOf(false) }
     val scope = album?.tracks ?: artist?.tracks ?: if (tab == 0) tracks else emptyList()
-    val clipboard = remember { mutableStateOf<List<Long>>(emptyList()) }
     fun copySongs(ids: List<Long>) {
         if (ids.isEmpty()) return
         clipboard.value = ids
@@ -112,8 +216,16 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
     fun cancel() { selecting = false; chosen = arrayListOf() }
     fun openAlbum(track: Track) { cancel(); coroutineScope.launch { savedAlbumId = track.albumId; pager.scrollToPage(1) } }
     fun openArtist(track: Track) { cancel(); coroutineScope.launch { savedArtistId = track.artistId; savedArtistAlbumId = null; pager.scrollToPage(0) } }
-    val back: () -> Unit = { if (selecting) cancel() else if (albumId != null) setAlbum(tab, null) else setArtist(null) }
-    BackHandler(enabled = selecting || artistId != null || albumId != null, onBack = back)
+    val back: () -> Unit = {
+        when {
+            selecting -> cancel()
+            tab == 1 && albumId != null -> setAlbum(tab, null)
+            target != null -> onReturnToSearch()
+            albumId != null -> setAlbum(tab, null)
+            else -> setArtist(null)
+        }
+    }
+    BackHandler(enabled = target != null || selecting || artistId != null || albumId != null, onBack = back)
     var headerDrag by remember { mutableFloatStateOf(0f) }
     val threshold = with(LocalDensity.current) { 48.dp.toPx() }
     val headerState = rememberDraggableState { delta -> headerDrag += delta }
@@ -127,17 +239,23 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
     var menuOpen by remember { mutableStateOf(false) }
     val navigationEnabled = !(tab == 3 && playlistEditing)
     var createPlaylistRequest by remember { mutableStateOf<Long?>(null) }
+    var lastNavigationSequence by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(navigationRequest) {
-        if (navigationEnabled) navigationRequest?.let {
-            if (it.first == 5) {
-                navigate(3)
-                createPlaylistRequest = it.second
-            } else navigate(it.first)
+        navigationRequest?.let {
+            if (lastNavigationSequence == it.second) return@let
+            lastNavigationSequence = it.second
+            if (navigationEnabled) when (it.first) {
+                5 -> { navigate(3); createPlaylistRequest = it.second }
+                6 -> { if (!selecting) onSearch(); Unit }
+                in 0..4 -> navigate(it.first)
+                else -> Unit
+            }
+            Unit
         }
     }
     LaunchedEffect(navigationEnabled) { if (!navigationEnabled) menuOpen = false }
     Column(modifier.fillMaxHeight()) {
-        if (desktop) {
+        if (target == null && desktop) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     IconButton(onClick = { menuOpen = !menuOpen }, enabled = navigationEnabled) {
@@ -182,9 +300,15 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
                 Spacer(Modifier.width(12.dp))
                 Text(sections.first { it.first == tab }.second,
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onSearch, enabled = navigationEnabled && !selecting) {
+                    Icon(painterResource(R.drawable.ic_search), contentDescription = "Search library")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Search")
+                }
             }
         }
-        if (!desktop) {
+        if (target == null && !desktop) {
         Box(Modifier.fillMaxWidth().height(24.dp).draggable(
             state = headerState, orientation = Orientation.Horizontal,
             enabled = !selecting && !(tab == 3 && playlistEditing),
@@ -202,18 +326,23 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
             Text("‹  Swipe between sections  ›", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(1 to "Artists", 2 to "Albums", 0 to "Songs", 3 to "Playlists", 4 to "Settings").forEach { (index, name) ->
-                FilterChip(selected = tab == index, onClick = {
-                    cancel()
-                    coroutineScope.launch { pager.animateScrollToPage(tabOrder.indexOf(index)) }
-                }, label = { Text(name) })
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(1 to "Artists", 2 to "Albums", 0 to "Songs", 3 to "Playlists", 4 to "Settings").forEach { (index, name) ->
+                    FilterChip(selected = tab == index, onClick = {
+                        cancel()
+                        coroutineScope.launch { pager.animateScrollToPage(tabOrder.indexOf(index)) }
+                    }, label = { Text(name) })
+                }
+            }
+            IconButton(onClick = onSearch, enabled = navigationEnabled && !selecting) {
+                Icon(painterResource(R.drawable.ic_search), contentDescription = "Search library")
             }
         }
         HorizontalDivider()
         }
         HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(),
-            userScrollEnabled = !desktop && !selecting && artistId == null && albumId == null && !(tab == 3 && playlistDetail)) { page ->
+            userScrollEnabled = target == null && !desktop && !selecting && artistId == null && albumId == null && !(tab == 3 && playlistDetail)) { page ->
             val pageTab = tabOrder[page]
             pageStates.SaveableStateProvider(pageTab) {
             Column(Modifier.fillMaxSize()) pageContent@{
@@ -222,7 +351,7 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
             return@pageContent
         }
         if (pageTab == 3) {
-            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it }, onEditingChanged = { playlistEditing = it }, createRequest = if (tab == 3) createPlaylistRequest else null, onCreateRequestHandled = { createPlaylistRequest = null }, selectionRequest = if (tab == 3) selectionRequest else null, onSelectionHandled = onSelectionHandled, onCopy = ::copySongs, clipboardIds = clipboard.value, isActive = pageTab == tab)
+            PlaylistBrowser(tracks, store, canPlay, onPlay, Modifier.weight(1f), onQueue, ::openAlbum, ::openArtist, onDetailChanged = { playlistDetail = it }, onEditingChanged = { playlistEditing = it }, createRequest = if (tab == 3) createPlaylistRequest else null, onCreateRequestHandled = { createPlaylistRequest = null }, selectionRequest = if (tab == 3) selectionRequest else null, onSelectionHandled = onSelectionHandled, onCopy = ::copySongs, clipboardIds = clipboard.value, isActive = pageTab == tab, initialSelectedId = target?.takeIf { it.category == SearchCategory.PLAYLISTS }?.id, onExitDetail = if (target != null) onReturnToSearch else null)
             return@pageContent
         }
         val artist = if (pageTab == 1) artists.firstOrNull { it.id == savedArtistId } else null
@@ -232,7 +361,7 @@ internal fun LibraryBrowser(tracks: List<Track>, canPlay: Boolean, onPlay: (List
             2 -> albums.firstOrNull { it.id == savedAlbumId }
             else -> null
         }
-        if (pageTab == tab && (artistId != null || albumId != null)) IconButton(onClick = back) { Icon(painterResource(R.drawable.ic_arrow_left), contentDescription = "Back") }
+        if (pageTab == tab && (target != null || artistId != null || albumId != null)) IconButton(onClick = back) { Icon(painterResource(R.drawable.ic_arrow_left), contentDescription = "Back") }
         if (pageTab == tab && selecting) SelectionBar(chosen.size, chosen.size == scope.size,
             { chosen = if (chosen.size == scope.size) arrayListOf() else ArrayList(scope.map { it.id }) },
             { cancel() }, scope.filter { it.id in chosen }, store, canPlay, onQueue)

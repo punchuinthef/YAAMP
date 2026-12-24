@@ -318,7 +318,8 @@ internal enum class PlaybackShortcut(val label: String, val defaultKey: Int, val
     NEW_PLAYLIST("New playlist", android.view.KeyEvent.KEYCODE_N),
     SELECT_ALL("Select all songs", android.view.KeyEvent.KEYCODE_A),
     COPY("Copy selected songs", android.view.KeyEvent.KEYCODE_C),
-    PASTE("Paste songs into playlist", android.view.KeyEvent.KEYCODE_V)
+    PASTE("Paste songs into playlist", android.view.KeyEvent.KEYCODE_V),
+    SEARCH("Search library", android.view.KeyEvent.KEYCODE_F)
 }
 
 internal data class ShortcutBinding(val key: Int, val modifiers: Int) {

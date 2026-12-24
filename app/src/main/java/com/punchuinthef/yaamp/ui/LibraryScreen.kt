@@ -71,8 +71,9 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
     var pillHeight by remember { mutableIntStateOf(0) }
     val pillInset = with(LocalDensity.current) { pillHeight.toDp() }
     var navigationRequest by remember { mutableStateOf<Pair<Int, Long>?>(null) }
-    var navigationSequence by remember { mutableStateOf(0L) }
+    var navigationSequence by rememberSaveable { mutableLongStateOf(0L) }
     var selectionRequest by remember { mutableStateOf<Pair<PlaybackShortcut, Long>?>(null) }
+    var searchInputFocused by remember { mutableStateOf(false) }
     val shortcutFocus = remember { FocusRequester() }
     val shortcutModifier = if (BuildConfig.DESKTOP_EDITION) {
         Modifier.onPreviewKeyEvent { event ->
@@ -85,6 +86,8 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 val binding = ShortcutStore.read(context, it)
                 binding.key != 0 && binding == pressed
             } ?: return@onPreviewKeyEvent false
+            // Let the text field handle native text-editing shortcuts while it has focus.
+            if (searchInputFocused && action != PlaybackShortcut.SEARCH) return@onPreviewKeyEvent false
             if (action == PlaybackShortcut.SELECT_ALL || action == PlaybackShortcut.COPY || action == PlaybackShortcut.PASTE) {
                 if (page != 0) return@onPreviewKeyEvent false
                 if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0)
@@ -98,6 +101,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 PlaybackShortcut.PLAYLISTS -> 3
                 PlaybackShortcut.NEW_PLAYLIST -> 5
                 PlaybackShortcut.SETTINGS -> 4
+                PlaybackShortcut.SEARCH -> 6
                 else -> null
             }
             if (destination != null || action == PlaybackShortcut.PLAYER) {
@@ -136,8 +140,8 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
             true
         }.focusRequester(shortcutFocus).focusable()
     } else Modifier
-    LaunchedEffect(Unit) {
-        if (BuildConfig.DESKTOP_EDITION) shortcutFocus.requestFocus()
+    LaunchedEffect(searchInputFocused) {
+        if (BuildConfig.DESKTOP_EDITION && !searchInputFocused) shortcutFocus.requestFocus()
     }
     Box(modifier.fillMaxSize().then(shortcutModifier).padding(horizontal = 16.dp)) {
         CompositionLocalProvider(LocalMediaPillInset provides pillInset) {
@@ -159,7 +163,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (error != null) Text(error.orEmpty())
                 if (tracks.isEmpty()) Text("No indexed music found.")
-                LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f), { songs, next -> controller?.enqueueTracks(songs, next) }, onRescan = { refresh++ }, onRebuild = { rebuild = true; refresh++ }, navigationRequest = navigationRequest, selectionRequest = selectionRequest, onSelectionHandled = { selectionRequest = null })
+                LibraryBrowser(tracks, controller != null, { queue, track -> controller?.playQueue(queue, track) }, Modifier.weight(1f), { songs, next -> controller?.enqueueTracks(songs, next) }, onRescan = { refresh++ }, onRebuild = { rebuild = true; refresh++ }, navigationRequest = navigationRequest, selectionRequest = selectionRequest, onSelectionHandled = { selectionRequest = null }, onSearchInputFocus = { searchInputFocused = it })
             }
         }
         }

@@ -31,10 +31,10 @@ import com.punchuinthef.yaamp.artwork.Artwork
 
 @Composable
 internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay: Boolean,
-                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}, onEditingChanged: (Boolean) -> Unit = {}, createRequest: Long? = null, onCreateRequestHandled: () -> Unit = {}, selectionRequest: Pair<PlaybackShortcut, Long>? = null, onSelectionHandled: () -> Unit = {}, onCopy: (List<Long>) -> Unit = {}, clipboardIds: List<Long> = emptyList(), isActive: Boolean = true) {
+                    onPlay: (List<Track>, Track) -> Unit, modifier: Modifier = Modifier, onQueue: (List<Track>, Boolean) -> Unit, onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, onDetailChanged: (Boolean) -> Unit = {}, onEditingChanged: (Boolean) -> Unit = {}, createRequest: Long? = null, onCreateRequestHandled: () -> Unit = {}, selectionRequest: Pair<PlaybackShortcut, Long>? = null, onSelectionHandled: () -> Unit = {}, onCopy: (List<Long>) -> Unit = {}, clipboardIds: List<Long> = emptyList(), isActive: Boolean = true, initialSelectedId: String? = null, onExitDetail: (() -> Unit)? = null) {
     val playlists by store.playlists.collectAsState()
     val scrollStates = rememberSaveableStateHolder()
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var selected by rememberSaveable { mutableStateOf(initialSelectedId) }
     var naming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
@@ -103,7 +103,12 @@ internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay:
     SideEffect { onEditingChanged(playlist != null && (selecting || reorder || busy || naming || deleting)) }
     DisposableEffect(Unit) { onDispose { onEditingChanged(false) } }
     fun cancel() { selecting = false; chosen = arrayListOf() }
-    BackHandler(isActive && playlist != null) { if (selecting) cancel() else selected = null }
+    fun back() {
+        if (selecting) cancel()
+        else if (onExitDetail != null) onExitDetail()
+        else selected = null
+    }
+    BackHandler(isActive && playlist != null, onBack = ::back)
     var menuOpen by remember(selected) { mutableStateOf(false) }
     LaunchedEffect(createRequest) {
         if (createRequest != null) {
@@ -120,6 +125,10 @@ internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay:
     Column(modifier) {
         if (playlist == null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                if (onExitDetail != null) {
+                    IconButton(onClick = onExitDetail) { Icon(painterResource(R.drawable.ic_arrow_left), contentDescription = "Back") }
+                    Spacer(Modifier.weight(1f))
+                }
                 PlaylistOverflow(menuOpen, { menuOpen = it }) {
                     DropdownMenuItem(text = { Text("New playlist") }, onClick = { menuOpen = false; name = ""; naming = true })
                     DropdownMenuItem(text = { Text("Import M3U") }, enabled = !busy, onClick = { menuOpen = false; importer.launch(arrayOf("*/*")) })
@@ -137,7 +146,7 @@ internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay:
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                IconButton(onClick = { if (selecting) cancel() else selected = null }) { Icon(painterResource(R.drawable.ic_arrow_left), contentDescription = "Back") }
+                IconButton(onClick = ::back) { Icon(painterResource(R.drawable.ic_arrow_left), contentDescription = "Back") }
                 if (!selecting) PlaylistOverflow(menuOpen, { menuOpen = it }) {
                     if (playlist.id != PlaylistStore.LIKED) {
                         DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; name = playlist.name; naming = true })
@@ -264,7 +273,7 @@ internal fun PlaylistBrowser(tracks: List<Track>, store: PlaylistStore, canPlay:
     if (deleting && playlist != null) AlertDialog(onDismissRequest = { deleting = false },
         title = { Text("Delete ${playlist.name}?") },
         text = { Text("Your music files will not be deleted.") },
-        confirmButton = { TextButton(onClick = { store.delete(playlist.id); scrollStates.removeState("playlist-tracks-${playlist.id}"); selected = null; deleting = false }) { Text("Delete") } },
+        confirmButton = { TextButton(onClick = { store.delete(playlist.id); scrollStates.removeState("playlist-tracks-${playlist.id}"); selected = null; deleting = false; onExitDetail?.invoke() }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
 }
 
